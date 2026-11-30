@@ -33,7 +33,8 @@ function Privacy() {
             <tr><td>Email address (accounts only)</td><td>To log you in and reset your password. We don't send marketing emails.</td><td>Supabase (our database provider)</td></tr>
             <tr><td>Year of birth</td><td>To check you're old enough for an online account ({LEGAL.minAge}+). We don't ask for your full birthday.</td><td>This device; your account</td></tr>
             <tr><td>Games, results, leagues, friends</td><td>To run online games, league tables and friend lists</td><td>Our database</td></tr>
-            <tr><td>Saved games, settings, XP, Daily Draft history</td><td>So the game remembers where you were</td><td>This device only</td></tr>
+            <tr><td>Saved games, settings, XP, Daily history</td><td>So the game remembers where you were, on any device you log in on</td><td>This device; with an account, also saved with your account (only you can read it)</td></tr>
+            <tr><td>Your Daily guesses and votes (accounts)</td><td>So the server can check each guess, keep your score on the day's table and count your vote once</td><td>Our database</td></tr>
             <tr><td>Anonymous usage stats (only if you say yes)</td><td>Which screens are used and which modes get finished, to decide what to fix. A random id, never your name or email.</td><td>Our database</td></tr>
             <tr><td>Feedback you send</td><td>Your message, the name you give, the screen you were on and the game version, so we can fix things. Tied to your account if you have one.</td><td>Our database, until it is dealt with</td></tr>
           </tbody>
@@ -44,7 +45,7 @@ function Privacy() {
         <p>If you choose one of these, that company confirms who you are and shares your email address with us. Their own privacy policy covers what they do.</p>
       </Section>
       <Section title="Who else sees it">
-        <p>Only the services that run the game: <b>Supabase</b> stores accounts and online games. Your username, league tables and Daily Draft scores are visible to other players you play with. Nobody else gets your data, and we never sell it.</p>
+        <p>Only the services that run the game: <b>Supabase</b> stores accounts and online games. Your username, league tables and Daily scores are visible to other players you play with. The people who run the game can see account details (username, email, when you joined and last logged in) and any feedback you send, so they can help you and fix problems. They may reply with a message inside the game. Nobody else gets your data, and we never sell it.</p>
       </Section>
       <Section title="Children">
         <p>Anyone can play offline on their own device. Online accounts are for ages {LEGAL.minAge} and over. If you're under {LEGAL.parentAge}, a parent or guardian must agree before you create an account. If you're a parent and think your child has an account they shouldn't, contact us and we'll delete it.</p>
@@ -107,7 +108,8 @@ function Cookies() {
         <table className="table legal-table">
           <tbody>
             <tr><td>Saved game, mode and settings</td><td>So a refresh doesn't lose your draft</td></tr>
-            <tr><td>Your profile, XP, Daily Draft history</td><td>So your progress is kept</td></tr>
+            <tr><td>Your profile, XP, Daily history</td><td>So your progress is kept. If you log in without "Keep me logged in", it leaves this device with you</td></tr>
+            <tr><td>Your login (accounts)</td><td>Kept in this browser if you tick "Keep me logged in", otherwise only until the tab closes</td></tr>
             <tr><td>Sound and colours</td><td>So we remember your preferences</td></tr>
             <tr><td>Cookie <code>fw_consent</code></td><td>Remembers this choice for six months, then we ask again</td></tr>
             <tr><td>Sign-in session (accounts only)</td><td>So you stay logged in</td></tr>

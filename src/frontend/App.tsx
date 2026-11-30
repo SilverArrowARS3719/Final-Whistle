@@ -56,6 +56,7 @@ const SCREENS = {
   daily: () => import('./screens/Daily'),
   insights: () => import('./screens/Insights'),
 }
+const WANTED = 'fw-wanted' // sessionStorage
 const Home = lazy(SCREENS.home)
 const SotHero = lazy(() => SCREENS.heroes().then((m) => ({ default: m.SotHero })))
 const ChaosHero = lazy(() => SCREENS.heroes().then((m) => ({ default: m.ChaosHero })))
@@ -98,13 +99,14 @@ type Props = {
   invites: number // friend requests + game invites waiting
   onFriends?: () => void
   onLeagues?: () => void
+  onOwner?: () => void // only for owner accounts
   onPlayOnline?: (mode: Mode) => void
   onLeaveOnline?: (forGood: boolean) => void
   onRecordResult?: (winnerSeat: number) => void
   onSignOut?: () => void
 }
 
-export default function App({ account, invites, onFriends, onLeagues, onPlayOnline, onLeaveOnline, onRecordResult, onSignOut }: Props) {
+export default function App({ account, invites, onFriends, onLeagues, onOwner, onPlayOnline, onLeaveOnline, onRecordResult, onSignOut }: Props) {
   const online = !!onLeaveOnline
   const store = useContext(StoreContext)
   const seat = useOnline()
@@ -112,7 +114,9 @@ export default function App({ account, invites, onFriends, onLeagues, onPlayOnli
   // a match replay isn't saved, so a refresh during one goes back to its tactics screen
   // the game always opens on the mode slideshow; logging in comes when you choose something to play
   const [screen, setScreen] = usePersist<Screen>('screen', 'modes')
-  const [wanted, setWanted] = useState<Mode | 'daily' | null>(null) // what they tried to play before logging in
+  // what they tried to play before logging in; kept for the tab because logging in starts App afresh with their own data
+  const [wanted, keepWanted] = useState<Mode | 'daily' | null>(() => { try { return JSON.parse(sessionStorage.getItem(WANTED) ?? 'null') } catch { return null } })
+  const setWanted = (w: Mode | 'daily' | null) => { keepWanted(w); try { if (w) sessionStorage.setItem(WANTED, JSON.stringify(w)); else sessionStorage.removeItem(WANTED) } catch { /* this visit only */ } }
   const [names, setNames] = usePersist<string[]>('names', [])
   const [cpu, setCpu] = usePersist<boolean[]>('cpu', [])
   const [gameId, setGameId] = usePersist('gameId', () => Date.now())
@@ -169,7 +173,7 @@ export default function App({ account, invites, onFriends, onLeagues, onPlayOnli
     setScreen('match')
   }
   // signed in: skip the offline name screen
-  useEffect(() => { if (account && screen === 'login') afterLogin() }, [account, screen]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (account && (screen === 'login' || wanted)) afterLogin() }, [account, screen]) // eslint-disable-line react-hooks/exhaustive-deps
   // online: the host records the champion once, for the friends leaderboard
   const champ = champion(n, fixtures)
   useEffect(() => {
@@ -191,7 +195,8 @@ export default function App({ account, invites, onFriends, onLeagues, onPlayOnli
     return () => removeEventListener('fw-legal', open)
   }) // re-bound each render so it knows the current screen
   // first time someone is logged in and back on the slideshow: show the tour once
-  useEffect(() => { if (me && screen === 'modes' && !onboarded() && !welcoming) setTouring(true) }, [me, screen, welcoming])
+  // anyone who answered Kicko's welcome questions has had their intro: the tour waits under "Show me around"
+  useEffect(() => { if (me && screen === 'modes' && !onboarded() && !welcomed() && !welcoming) setTouring(true) }, [me, screen, welcoming])
 
   // XP and stats for this device's player. Offline, "you" are the seat with your name, or the only human.
   const mine = online ? seat.mySeat : (() => {
@@ -282,7 +287,7 @@ export default function App({ account, invites, onFriends, onLeagues, onPlayOnli
       : mode === 'chaos' ? <ChaosHero onStart={() => setScreen('setup')} />
       : mode === 'winners' ? <WinnersHero onStart={() => setScreen('setup')} />
       : <AuctionHero onStart={() => setScreen('setup')} />,
-    setup: () => <Setup me={me} cpuAllowed={mode === 'xi' && !online} onStart={(ns, c) => { setNames(ns); setCpu(c); setScreen('spinner') }} onOnline={onPlayOnline && (() => onPlayOnline(mode))} />,
+    setup: () => <Setup me={me} cpuAllowed={mode === 'xi' && !online} career={mode === 'winners'} onStart={(ns, c) => { setNames(ns); setCpu(c); setScreen('spinner') }} onOnline={onPlayOnline && (() => onPlayOnline(mode))} />,
     spinner: () => <Spinner names={names} onDone={(o) => { setOrder(o); setScreen(mode === 'auction' ? 'size' : 'formation') }} />,
     size: () => !seat.isHost ? <HostOnly note="Waiting for the host to set up the auction">{null}</HostOnly> : <SizePick onDone={(size, kind) => { setAuctionKind(kind); setTeams(names.map((nm) => newTeam(nm, `${size}-a-side`, SMALL_SIDED[size]))); setScreen('modedraft') }} />,
     modedraft: () =>
@@ -335,6 +340,7 @@ export default function App({ account, invites, onFriends, onLeagues, onPlayOnli
     career: () => (
       <Career
         teams={teams}
+        onLineup={(ti, t) => (online && ti !== seat.mySeat) ? undefined : setTeams(teams.map((x, i) => (i === ti ? t : x)))}
         kicker={kicker}
         onChampion={(seat, how) => { countGame(seat, how === 'set'); if (onRecordResult && !resultSaved) { setResultSaved(true); onRecordResult(seat) } }}
         onRematch={rematch}
@@ -367,9 +373,9 @@ export default function App({ account, invites, onFriends, onLeagues, onPlayOnli
   const steps: [string, Screen[]][] = [
     ['Setup', ['setup', 'spinner', 'formation', 'size']],
     ['Draft', ['draft', 'handover', 'modedraft', 'done']],
-    ['Tactics', ['tactics']],
-    ['Match', ['match']],
-    ['Tournament', ['tournament', 'career']],
+    ...(mode === 'winners' ? [['Career', ['career']] as [string, Screen[]]] : [
+      ['Tactics', ['tactics']], ['Match', ['match']], ['Tournament', ['tournament']],
+    ] as [string, Screen[]][]),
   ]
 
   // the hand-over between players slides sideways; everything else fades.
@@ -415,10 +421,12 @@ export default function App({ account, invites, onFriends, onLeagues, onPlayOnli
             compact={IN_GAME.includes(screen)}
             onProfile={() => setScreen('profile')}
             onLeagues={online ? undefined : onLeagues}
+            onOwner={online ? undefined : onOwner}
             onFriends={online ? undefined : onFriends}
             onTour={() => setTouring(true)}
             // not mid online game: discard() would clear the shared game, not just this device's copy
-            onSignOut={online ? undefined : () => { saveProfile(null); setProfile(null); onSignOut?.(); discard('modes') }}
+            // an account's game and progress are put away for next time (persist.ts switchSlot); a name on this device is just forgotten
+            onSignOut={online ? undefined : () => { if (account) return onSignOut?.(); saveProfile(null); setProfile(null); discard('modes') }}
           />
           {!me && screen === 'modes' && <>
             <button className="btn sm" onClick={() => { openLoginOn('login'); setScreen('login') }}><SignIn weight="bold" /> Log in</button>

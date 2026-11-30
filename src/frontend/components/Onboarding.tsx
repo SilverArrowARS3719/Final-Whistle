@@ -51,7 +51,7 @@ const STEPS = (name?: string): Step[] => [
   {
     pose: 'think', glow: '243 199 75', photo: 'img/sot.webp',
     title: 'One puzzle a day.',
-    say: <>The <b>Daily Draft</b> is the same for everyone. Eleven picks, three matches, a score out of 9. Come back every day to keep your streak alive.</>,
+    say: <>The <b>Daily</b> is the same for everyone, and the game changes every day: a draft, a mystery legend, a grid or four groups. Each scores out of 9. Come back every day to keep your streak alive.</>,
     scene: (
       <div className="scene-daily">
         <motion.div className="cal-big" {...pop(0.15)}><CalendarCheck weight="fill" /><b className="num">9/9</b></motion.div>

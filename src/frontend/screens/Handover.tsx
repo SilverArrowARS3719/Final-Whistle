@@ -70,7 +70,7 @@ export default function Handover({ name, lastTeam, lastPick, lastOvr, lastPos, n
         )}
         <div className="handover-next">
           <motion.span className="label" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.35 }}>
-            {lastTeam === name ? 'Snake order: you pick again' : 'Pass the device to'}
+            {lastTeam === name ? 'You pick again' : 'Pass the device to'}
           </motion.span>
           <h2 className="handover-name" aria-label={name}>
             {[...name].map((ch, i) => (

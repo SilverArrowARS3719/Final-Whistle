@@ -5,14 +5,15 @@ import AgeWheel from '../components/AgeWheel'
 import { LogoBadge } from '../components/Logo'
 import Kicko, { type Pose } from '../components/Kicko'
 import PasswordField from '../components/PasswordField'
+import Captcha, { CAPTCHA_KEY } from '../components/Captcha'
 import Backdrop from '../components/Backdrop'
 import { APP_NAME, LEGAL } from '../../game/engine/config'
 import { openLegal } from './Legal'
 import { passes } from '../../game/engine/password'
 import { sfx } from '../../game/engine/sfx'
-import { claimUsername, CODE_RULE, signIn, signInWith, signOut, signUp, twoStepFactor, verifyCode, type Account, type Provider } from '../../backend/auth'
+import { claimUsername, CODE_RULE, redeemRecoveryCode, sendReset, setNewPassword, signIn, signOut, signUp, twoStepFactor, verifyCode, type Account, type Provider } from '../../backend/auth'
 import { clearMisses, lockedFor, recordMiss, waitWords } from '../../backend/attempts'
-import { onlineReady } from '../../backend/supabase'
+import { onlineReady, remembered, setRemember } from '../../backend/supabase'
 
 export type Profile = { name: string; email?: string; birthYear?: number }
 const KEY = 'fw-profile'
@@ -44,9 +45,9 @@ const ease = [0.16, 1, 0.3, 1] as const
 const MIN_ONLINE_AGE = LEGAL.minAge // accounts with friends and online play; offline play has no age limit
 const NOT_ON = "Online sign-in isn't switched on yet. Tap Play offline below; your progress on this device is kept."
 
-// Two steps: who you are (email and password, or Google / Microsoft), then how old you are.
-// Signing in to an existing account skips the second step.
-type Mode = 'create' | 'login' | 'offline'
+// Two steps: who you are (email and password), then how old you are.
+// Signing in to an existing account skips the second step. 'forgot' emails a link to set a new password.
+type Mode = 'create' | 'login' | 'offline' | 'forgot'
 type Step = 'details' | 'age'
 type Props = {
   onDone: (p: Profile) => void // offline profile on this device
@@ -54,6 +55,7 @@ type Props = {
   onAccount: (a: Account) => void
   onBack?: () => void // back to the mode slideshow
   twoStep?: boolean // password was right; the 6-digit code from their authenticator app comes next
+  onNewPassword?: () => void // came in through a reset link: set a new password, then this
 }
 
 const GoogleMark = () => (
@@ -77,8 +79,14 @@ const fly = {
   shown: { opacity: 1, y: 0, z: 0, rotateX: 0, rotateZ: 0, scale: 1, filter: 'blur(0px)', transition: { type: 'spring' as const, stiffness: 90, damping: 16, mass: 1.1, when: 'beforeChildren' as const, staggerChildren: 0.06 } },
 }
 const rise = { hidden: { opacity: 0, y: 18, filter: 'blur(6px)' }, shown: { opacity: 1, y: 0, filter: 'blur(0px)', transition: { duration: 0.5, ease } } }
+// the swapping middle of the card (log in, create, age, username, code) runs its own entrance, so fields that
+// appear after the card has landed still rise in. Without it they wait for the card, which has already finished.
+const swap = {
+  hidden: { opacity: 0, x: 40, filter: 'blur(8px)' },
+  shown: { opacity: 1, x: 0, filter: 'blur(0px)', transition: { duration: 0.45, ease, staggerChildren: 0.05 } },
+}
 
-export default function Login({ onDone, pickUsernameFor, onAccount, onBack, twoStep }: Props) {
+export default function Login({ onDone, pickUsernameFor, onAccount, onBack, twoStep, onNewPassword }: Props) {
   const reduce = useReducedMotionConfig()
   const thisYear = new Date().getFullYear()
   const saved = loadProfile()
@@ -87,11 +95,16 @@ export default function Login({ onDone, pickUsernameFor, onAccount, onBack, twoS
   // without the server (online play not set up), playing on this device is the only way in, so start there
   const [mode, setMode] = useState<Mode>(() => (onlineReady ? takeOpenOn() ?? (preview === 'login' ? 'login' : 'create') : 'offline'))
   const [step, setStep] = useState<Step>(onlineReady ? 'details' : 'age')
-  const [via, setVia] = useState<Provider | null>(null) // a social button sent us to the age step
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
+  const [useBackup, setUseBackup] = useState(false) // lost phone: a recovery code instead of the 6-digit code
+  const [stay, setStay] = useState(remembered) // "Keep me logged in": off on a shared computer
+  const [captcha, setCaptcha] = useState<string | null>(null) // "not a robot" token, when that check is on
+  const [checks, setChecks] = useState(0) // a token works once: after each try the check starts again
+  const human = () => !CAPTCHA_KEY || !!captcha
+  const spend = () => { setCaptcha(null); setChecks((n) => n + 1) }
   const [birthYear, setBirthYear] = useState(saved?.birthYear ?? thisYear - 16)
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
@@ -117,19 +130,31 @@ export default function Login({ onDone, pickUsernameFor, onAccount, onBack, twoS
       try { await fn(); clearMisses() } catch (e) { recordMiss(); throw e }
     })
   }
-  const switchTo = (m: Mode) => { setMode(m); setStep(m === 'offline' ? 'age' : 'details'); setVia(null); setError(''); setNote(''); setRevealed(false) }
+  const switchTo = (m: Mode) => { setMode(m); setStep(m === 'offline' ? 'age' : 'details'); setError(''); setNote(''); setRevealed(false) }
   const tooYoung = () => thisYear - birthYear < MIN_ONLINE_AGE
 
+  // not switched on yet (Supabase only allows email), so say so instead of sending them to a dead end
   const social = (p: Provider) => {
     sfx.kick()
-    if (!onlineReady) return setError(NOT_ON)
-    setVia(p); setMode('create'); setStep('age'); setError('')
+    setError('')
+    setNote(`${p === 'google' ? 'Google' : 'Microsoft'} login is coming soon. For now, use your email and a password.`)
   }
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     sfx.kick()
     if (pickUsernameFor) return run(async () => onAccount(await claimUsername(pickUsernameFor, name.trim())))
+    if (onNewPassword) {
+      if (!passes(password)) return setError('Your new password needs to tick every rule. Or tap "Suggest a strong one".')
+      return run(async () => { await setNewPassword(password); clearMisses(); onNewPassword() })
+    }
+    if (twoStep && useBackup) {
+      if (code.replace(/[^A-Za-z0-9]/g, '').length !== 10) return setError('A recovery code is 10 letters and numbers, like ABCDE-23456.')
+      return guarded(async () => {
+        if (!(await redeemRecoveryCode(code))) throw new Error("That code didn't work. Each recovery code works once.")
+        location.reload() // two-step is off now: start again as a normal sign-in
+      })
+    }
     if (twoStep) {
       if (!CODE_RULE.test(code)) return setError('Enter the 6-digit code from your authenticator app.')
       return guarded(async () => {
@@ -148,9 +173,13 @@ export default function Login({ onDone, pickUsernameFor, onAccount, onBack, twoS
     if (step === 'details') {
       if (!onlineReady) return setError(NOT_ON)
       if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError("That email doesn't look right.")
+      if (!human()) return setError("Tick the box to show you're not a robot.")
+      if (mode === 'forgot')
+        return run(async () => { try { await sendReset(email.trim(), captcha ?? undefined) } finally { spend() }; setNote("If that email has an account, a link to set a new password is on its way. Check your inbox and spam.") })
       if (mode === 'login') {
         if (!password) return setError('Enter your password.')
-        return guarded(() => signIn(email.trim(), password))
+        setRemember(stay)
+        return guarded(async () => { try { await signIn(email.trim(), password, captcha ?? undefined) } finally { spend() } })
       }
       if (!passes(password, email)) return setError('Your password needs to tick every rule. Or tap "Suggest a strong one".')
       setStep('age'); setRevealed(false); setError('')
@@ -160,19 +189,22 @@ export default function Login({ onDone, pickUsernameFor, onAccount, onBack, twoS
     if (tooYoung()) { setYoung(true); return setError(`Online accounts are for ${MIN_ONLINE_AGE} and over. You can still play on this device: tap Play offline below.`) }
     if (!agreed) return setError('Please agree to the terms and privacy policy to create an account.')
     if (needsParent && !parentOk) return setError(`Under ${LEGAL.parentAge}? A parent or guardian needs to agree first. Ask them to tick the box with you.`)
-    saveProfile({ ...(saved ?? { name: '' }), birthYear })
-    if (via) return run(() => signInWith(via))
+    if (!human()) { setStep('details'); return setError("Tick the box to show you're not a robot.") }
+    setRemember(stay)
     run(async () => {
-      if ((await signUp(email.trim(), password, birthYear)).needsConfirm) setNote('Check your inbox and click the link to confirm, then log in.')
+      const made = await signUp(email.trim(), password, birthYear, captcha ?? undefined).finally(spend)
+      if (made.needsConfirm) setNote('Check your inbox and click the link to confirm, then log in.')
     })
   }
 
   const cta = twoStep ? 'Verify'
+    : onNewPassword ? 'Save new password'
     : pickUsernameFor ? 'Claim username'
+    : mode === 'forgot' ? 'Send reset link'
     : mode === 'offline' ? "Let's play"
     : step === 'age' ? 'Create account'
     : mode === 'login' ? 'Log in' : 'Continue'
-  const pose: Pose = error ? 'card' : revealed ? 'hide' : step === 'age' ? 'cheer' : focus === 'password' ? 'think' : focus === 'text' ? 'point' : 'wave'
+  const pose: Pose = error ? 'card' : revealed ? 'shades' : step === 'age' ? 'cheer' : focus === 'password' ? 'think' : focus === 'text' ? 'point' : 'wave'
   const field = (label: string, input: React.ReactNode) => <motion.label variants={rise} className="field">{input}<span className="sr-only">{label}</span></motion.label>
 
   return (
@@ -192,20 +224,37 @@ export default function Login({ onDone, pickUsernameFor, onAccount, onBack, twoS
       <motion.form className="login-card" onSubmit={submit} noValidate variants={fly} initial={reduce ? 'shown' : 'hidden'} animate="shown" style={{ transformPerspective: 1400 }}>
         {/* the F drops in from the sky and settles at the top of the card */}
         <div className="login-ball"><LogoBadge size={76} /></div>
-        {/* Kicko peeks over the card: leans in while you type, ducks out of sight when the password shows */}
+        {/* Kicko peeks over the card: leans in while you type, puts his shades on and looks away when the password shows */}
         <motion.div className="login-kicko" initial={reduce ? false : { y: 90, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 160, damping: 14, delay: 1.1 }}>
           <Kicko pose={pose} size={104} />
         </motion.div>
 
-        <motion.h1 variants={rise} className="login-title">{twoStep ? 'Two-step login' : pickUsernameFor ? 'Pick a username' : APP_NAME}</motion.h1>
+        <motion.h1 variants={rise} className="login-title">{twoStep ? 'Two-step login' : onNewPassword ? 'New password' : pickUsernameFor ? 'Pick a username' : mode === 'forgot' ? 'Forgot password' : APP_NAME}</motion.h1>
 
         <AnimatePresence mode="popLayout" initial={false}>
-          <motion.div key={twoStep ? 'code' : pickUsernameFor ? 'u' : `${mode}-${step}`} className="login-fields"
-            initial={{ opacity: 0, x: 40, filter: 'blur(8px)' }} animate={{ opacity: 1, x: 0, filter: 'blur(0px)', transition: { duration: 0.45, ease } }} exit={{ opacity: 0, x: -40, filter: 'blur(8px)', transition: { duration: 0.2 } }}>
+          <motion.div key={twoStep ? 'code' : onNewPassword ? 'new' : pickUsernameFor ? 'u' : `${mode}-${step}`} className="login-fields"
+            variants={swap} initial="hidden" animate="shown" exit={{ opacity: 0, x: -40, filter: 'blur(8px)', transition: { duration: 0.2 } }}>
             {twoStep ? (
               <>
-                <p className="login-lead">Open your authenticator app and enter the <span style={{ whiteSpace: 'nowrap' }}>6-digit</span> code for {APP_NAME}.</p>
-                {field('Code', <input value={code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setError('') }} onFocus={() => setFocus('text')} onBlur={() => setFocus(null)} inputMode="numeric" autoComplete="one-time-code" placeholder="123456" autoFocus className="code-input" />)}
+                {useBackup ? <>
+                  <p className="login-lead">Enter one of the recovery codes you saved when you turned two-step login on. It turns two-step off so you can set it up again.</p>
+                  {field('Recovery code', <input value={code} onChange={(e) => { setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 11)); setError('') }} onFocus={() => setFocus('text')} onBlur={() => setFocus(null)} autoComplete="off" spellCheck={false} placeholder="ABCDE-23456" autoFocus className="code-input" />)}
+                </> : <>
+                  <p className="login-lead">Open your authenticator app and enter the <span style={{ whiteSpace: 'nowrap' }}>6-digit</span> code for {APP_NAME}.</p>
+                  {field('Code', <input value={code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setError('') }} onFocus={() => setFocus('text')} onBlur={() => setFocus(null)} inputMode="numeric" autoComplete="one-time-code" placeholder="123456" autoFocus className="code-input" />)}
+                </>}
+              </>
+            ) : onNewPassword ? (
+              <>
+                <p className="login-lead">Pick a new password for your account. You stay logged in.</p>
+                <motion.div variants={rise} onFocus={() => setFocus('password')} onBlur={() => setFocus(null)}>
+                  <PasswordField value={password} onChange={(v) => { setPassword(v); setError('') }} create onReveal={setRevealed} autoFocus />
+                </motion.div>
+              </>
+            ) : mode === 'forgot' ? (
+              <>
+                <p className="login-lead">Enter the email you log in with and we'll send you a link to set a new password.</p>
+                {field('Email', <input type="email" value={email} onChange={(e) => { setEmail(e.target.value); setError(''); setNote('') }} onFocus={() => setFocus('text')} onBlur={() => setFocus(null)} placeholder="Email" autoComplete="email" autoFocus />)}
               </>
             ) : pickUsernameFor ? (
               field('Username', <input value={name} onChange={(e) => { setName(e.target.value); setError('') }} onFocus={() => setFocus('text')} onBlur={() => setFocus(null)} maxLength={18} placeholder="Username, e.g. ravi_10" autoFocus autoComplete="username" />)
@@ -214,6 +263,13 @@ export default function Login({ onDone, pickUsernameFor, onAccount, onBack, twoS
                 {field('Email', <input type="email" value={email} onChange={(e) => { setEmail(e.target.value); setError('') }} onFocus={() => setFocus('text')} onBlur={() => setFocus(null)} placeholder="Email" autoComplete="email" />)}
                 <motion.div variants={rise} onFocus={() => setFocus('password')} onBlur={() => setFocus(null)}>
                   <PasswordField value={password} onChange={(v) => { setPassword(v); setError('') }} email={email} create={mode === 'create'} onReveal={setRevealed} />
+                </motion.div>
+                <motion.div variants={rise} className="login-row small">
+                  <label className="check login-stay">
+                    <input type="checkbox" checked={stay} onChange={(e) => setStay(e.target.checked)} />
+                    <span>Keep me logged in <span className="dim">(not on a shared computer)</span></span>
+                  </label>
+                  {mode === 'login' && <button type="button" className="linkish" onClick={() => switchTo('forgot')}>Forgot password?</button>}
                 </motion.div>
               </>
             ) : (
@@ -240,6 +296,7 @@ export default function Login({ onDone, pickUsernameFor, onAccount, onBack, twoS
           </motion.div>
         </AnimatePresence>
 
+        {!pickUsernameFor && !twoStep && !onNewPassword && step === 'details' && mode !== 'offline' && <Captcha key={`${mode}-${checks}`} onToken={setCaptcha} />}
         {error && <p className="small login-msg" role="alert">{error}</p>}
         {note && <p className="small accent login-msg" role="status">{note}</p>}
 
@@ -247,8 +304,8 @@ export default function Login({ onDone, pickUsernameFor, onAccount, onBack, twoS
           {cta}<ArrowRight weight="bold" />
         </motion.button>
 
-        {!pickUsernameFor && !twoStep && step === 'details' && (
-          <motion.div variants={rise} className="login-social">
+        {!pickUsernameFor && !twoStep && !onNewPassword && mode !== 'forgot' && step === 'details' && (
+          <motion.div variants={rise} initial="hidden" animate="shown" className="login-social">
             <div className="divider"><span>or log in with</span></div>
             <div className="social-row">
               <button type="button" className="social-ico" onClick={() => social('google')}><GoogleMark /><span>Google</span></button>
@@ -258,15 +315,18 @@ export default function Login({ onDone, pickUsernameFor, onAccount, onBack, twoS
         )}
 
         {twoStep && (
-          <motion.p variants={rise} className="login-alt small">
-            Lost your phone? <button type="button" className="linkish" onClick={() => signOut()}>Sign out</button> and contact us to get back in.
+          <motion.p variants={rise} initial="hidden" animate="shown" className="login-alt small">
+            {useBackup
+              ? <><button type="button" className="linkish" onClick={() => { setUseBackup(false); setCode(''); setError('') }}>Use the 6-digit code instead</button> · <button type="button" className="linkish" onClick={() => signOut()}>Sign out</button></>
+              : <>Lost your phone? <button type="button" className="linkish" onClick={() => { setUseBackup(true); setCode(''); setError('') }}>Use a recovery code</button> · <button type="button" className="linkish" onClick={() => signOut()}>Sign out</button></>}
           </motion.p>
         )}
-        {!pickUsernameFor && !twoStep && (
-          <motion.p variants={rise} className="login-alt small">
+        {!pickUsernameFor && !twoStep && !onNewPassword && (
+          <motion.p variants={rise} initial="hidden" animate="shown" className="login-alt small">
             {/* offline is only offered when an account isn't possible: sign-in switched off, or too young for one */}
             {[
-              step === 'age' && mode !== 'offline' && <button type="button" className="linkish" onClick={() => { setStep('details'); setVia(null); setError('') }}><ArrowLeft weight="bold" /> Back</button>,
+              step === 'age' && mode !== 'offline' && <button type="button" className="linkish" onClick={() => { setStep('details'); setError('') }}><ArrowLeft weight="bold" /> Back</button>,
+              mode === 'forgot' && <>Remembered it? <button type="button" className="linkish" onClick={() => switchTo('login')}>Log in</button></>,
               mode === 'create' && step === 'details' && <>Have an account? <button type="button" className="linkish" onClick={() => switchTo('login')}>Log in</button></>,
               mode === 'login' && <>New here? <button type="button" className="linkish" onClick={() => switchTo('create')}>Create an account</button></>,
               mode === 'offline'

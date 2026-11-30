@@ -177,8 +177,8 @@ function DeleteDialog({ name, signedIn, onClose, onDeleted }: { name: string; si
   }
 
   const gone = signedIn
-    ? ['Your account, email and username', 'Friends, requests and game invites', 'Your league places and every result', 'Daily Draft scores and usage stats', 'XP, achievements and saved games on this device']
-    : ['Your name, XP and achievements', 'Saved games and Daily Draft history', 'Settings, colours and anonymous usage stats']
+    ? ['Your account, email and username', 'Friends, requests and game invites', 'Your league places and every result', 'Daily scores and usage stats', 'XP, achievements and saved games on this device']
+    : ['Your name, XP and achievements', 'Saved games and Daily history', 'Settings, colours and anonymous usage stats']
 
   return (
     <motion.div className="del-scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => !busy && onClose()}>

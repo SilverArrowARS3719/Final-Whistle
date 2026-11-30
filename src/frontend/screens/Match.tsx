@@ -72,11 +72,24 @@ export default function Match({ result, teams, seats, kicker, onFinish }: { resu
   const [tab, setTab] = useState<(typeof TABS)[number]>('Stats')
   const [flash, setFlash] = useState<MatchEvent | null>(null)
 
+  // set pieces, goals and shootout kicks stay on screen long enough to see them
+  const stepMs = useMemo(() => {
+    const base = MATCH_PLAYBACK_MS / last
+    return result.labels.map((_, s) => {
+      const ev = result.events.filter((e) => e.step === s)
+      if (ev.some((e) => e.setPiece)) return 2600
+      if (ev.some((e) => e.type === 'pen')) return 1700
+      if (s > 0 && result.events.some((e) => e.step === s - 1 && e.corner && e.type === 'shot') && !ev.some((e) => e.type === 'goal' || e.type === 'shot')) return 1600 // the corner
+      if (ev.some((e) => e.type === 'goal')) return 1400
+      if (ev.some((e) => e.type === 'shot' && e.big)) return base * 2
+      return base
+    })
+  }, [result, last])
   useEffect(() => {
     if (step >= last) return
-    const id = setTimeout(() => setStep((s) => s + 1), MATCH_PLAYBACK_MS / last)
+    const id = setTimeout(() => setStep((s) => s + 1), stepMs[step])
     return () => clearTimeout(id)
-  }, [step, last])
+  }, [step, last, stepMs])
 
   useEffect(() => {
     const g = result.events.find((e) => e.type === 'goal' && e.step === step)
@@ -147,7 +160,7 @@ export default function Match({ result, teams, seats, kicker, onFinish }: { resu
         <div className="poss-bar" aria-hidden><motion.span animate={{ width: `${st.poss[0]}%` }} transition={{ duration: 0.4 }} /></div>
       </div>
 
-      <MatchTV result={result} step={step} score={[st.a.goals, st.b.goals]} />
+      <MatchTV result={result} step={step} score={[st.a.goals, st.b.goals]} stepMs={stepMs[step]} />
 
       <AnimatePresence>
         {done && (

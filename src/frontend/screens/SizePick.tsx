@@ -27,7 +27,7 @@ export default function SizePick({ onDone }: { onDone: (size: 5 | 7, kind: Aucti
           <p className="dim">
             {size === 5 ? '1 keeper, 1 defender, 2 midfielders, 1 attacker.' : '1 keeper, 2 defenders, 3 midfielders, 1 attacker.'}
           </p>
-          <p>Everyone starts with <b className="accent num">£{budgetFor(size)}M</b>. Bids are open and rising: raise or drop out, last bidder standing wins. Lots can be any position.</p>
+          <p>Everyone starts with <b className="accent num">£{budgetFor(size)}M</b>. Teams take turns to put a player up for auction. On your turn, raise the bid or pass; the last bidder standing wins him.</p>
           <p className="small dim">If nobody bids, the player is gone. When only one team still needs players, they get the rest for free.</p>
         </motion.div>
         <div className="panel pad">

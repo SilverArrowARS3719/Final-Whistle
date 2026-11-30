@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PLAYERS, type Player, type Pos } from '../data/players'
-import { FORMATIONS, formationLabel, shapeFormation } from '../data/formations'
+import { FORMATIONS, SMALL_SIDED, formationLabel, shapeFormation } from '../data/formations'
 import { chemBoosts } from './chemistry'
 import { autoPick, drafterAt, newTeam, slotsOf, type Team } from './draft'
 import { penalty } from './position'
@@ -50,9 +50,9 @@ describe('position penalty', () => {
 })
 
 describe('draft', () => {
-  it('snakes', () => {
+  it('keeps the spinner order every round', () => {
     const order = [2, 0, 1]
-    expect([0, 1, 2, 3, 4, 5, 6].map((k) => drafterAt(k, order))).toEqual([2, 0, 1, 1, 0, 2, 2])
+    expect([0, 1, 2, 3, 4, 5, 6].map((k) => drafterAt(k, order))).toEqual([2, 0, 1, 2, 0, 1, 2])
   })
   it('auto-picks an untaken <80 player who plays the slot', () => {
     const rng = makeRng(1)
@@ -183,7 +183,7 @@ describe('appearance', () => {
     for (const l of Object.values(LOOKS)) {
       expect(l.skin).toBeGreaterThanOrEqual(1)
       expect(l.skin).toBeLessThanOrEqual(6)
-      expect('xzsfwlcadmpk').toContain(l.style)
+      expect('xzsfwlcadmphk').toContain(l.style)
       expect('bdnlrg').toContain(l.color)
       expect('nsbm').toContain(l.facial)
       expect('osnrv').toContain(l.face)
@@ -315,6 +315,46 @@ describe('chaos cards', () => {
   })
 })
 
+describe('cards and set pieces', () => {
+  const count = (a: Team, b: Team, n: number) => {
+    let y = 0, r = 0, worst = 0, pens = 0, penGoals = 0, fks = 0
+    for (let s = 1; s <= n; s++) {
+      const m = simulateMatch(a, b, s)
+      y += m.events.filter((e) => e.type === 'yellow').length
+      const reds = [0, 1].map((side) => m.events.filter((e) => e.type === 'red' && e.side === side).length)
+      r += reds[0] + reds[1]
+      worst = Math.max(worst, ...reds)
+      pens += m.events.filter((e) => e.setPiece === 'pen').length
+      penGoals += m.events.filter((e) => e.setPiece === 'pen' && e.type === 'goal').length
+      fks += m.events.filter((e) => e.setPiece === 'fk').length
+    }
+    return { yellows: y / n, reds: r / n / 2, worst, pens: pens / n, penRate: penGoals / Math.max(1, pens), fks: fks / n }
+  }
+  it('full games: 3-4 yellows, a red about every 4-5 games per team, at most 2 off', () => {
+    const c = count(team(85), team(85), 1500)
+    expect(c.yellows).toBeGreaterThan(2.8)
+    expect(c.yellows).toBeLessThan(4.3)
+    expect(c.reds).toBeGreaterThan(0.06)
+    expect(c.reds).toBeLessThan(0.22)
+    expect(c.worst).toBeLessThanOrEqual(2)
+    expect(c.pens).toBeGreaterThan(0.15)
+    expect(c.pens).toBeLessThan(0.45)
+    expect(c.penRate).toBeGreaterThan(0.6)
+    expect(c.fks).toBeGreaterThan(0.6)
+  })
+  it('small-sided games: fewer cards and never more than one sent off per team', () => {
+    const five = (ovr: number) => {
+      const t = newTeam(`F${ovr}`, '5-a-side', SMALL_SIDED[5])
+      t.picks = SMALL_SIDED[5].map((s) => fake(ovr, s.pos))
+      t.tactics = { ...t.tactics, defence: 'Aggressive' }
+      return t
+    }
+    const c = count(five(85), five(85), 1500)
+    expect(c.worst).toBeLessThanOrEqual(1)
+    expect(c.yellows).toBeLessThan(2.5)
+  })
+})
+
 describe('auction', () => {
   it('open bidding skips the leader and ends when only the leader is left', async () => {
     const { nextBidder } = await import('./auction')
@@ -323,6 +363,25 @@ describe('auction', () => {
     expect(nextBidder(order, [2, 0, 1], 0, 0)).toBe(1) // leader 0 is skipped
     expect(nextBidder(order, [2, 0, 1], 0, 1)).toBe(2)
     expect(nextBidder(order, [0], 0, 1)).toBeNull() // everyone else dropped: sold to 0
+  })
+  it('nominations rotate past full teams, max bids keep money for every empty slot, choices fit the team', async () => {
+    const { maxBid, nextNominator, lotChoices } = await import('./auction')
+    const { SMALL_SIDED } = await import('../data/formations')
+    const mk = () => newTeam('A', '5-a-side', SMALL_SIDED[5])
+    const ts = [mk(), mk(), mk()]
+    ts[1].picks = SMALL_SIDED[5].map((x) => fake(80, x.pos)) // full
+    expect(nextNominator([0, 1, 2], ts, 0)).toBe(2)
+    expect(nextNominator([0, 1, 2], ts, 2)).toBe(0)
+    expect(nextNominator([0], [ts[1]], null)).toBeNull()
+    expect(maxBid(20, ts[0])).toBe(18) // 4 other empty slots keep £0.5M each
+    ts[0].picks = [...ts[1].picks.slice(0, 4), null]
+    expect(maxBid(3, ts[0])).toBe(3) // last slot: everything left
+    for (let s = 1; s < 20; s++) {
+      const c = lotChoices(ts[0], PLAYERS, makeRng(s))
+      expect(c.length).toBe(3)
+      expect(new Set(c.map((p) => p.id)).size).toBe(3)
+      c.forEach((p) => expect(p.positions).toContain('ST'))
+    }
   })
   it('won players go to the best open slot; free fill only touches open slots', async () => {
     const { bestSlot, freeFill, openSlots } = await import('./auction')

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { animate, motion, useMotionValue, useMotionValueEvent, useReducedMotionConfig } from 'motion/react'
 import { TEAMS, type Competition } from '../../game/data/winners'
 import { sfx } from '../../game/engine/sfx'
@@ -20,6 +20,8 @@ export default function CompetitionWheel({ comps, spin, onLanded }: { comps: Com
   const last = useRef(0)
   const shown = useRef<number | null>(null)
   const spinning = useRef(false)
+  const run = useRef<ReturnType<typeof animate> | null>(null)
+  const [busy, setBusy] = useState(false)
 
   useMotionValueEvent(rotate, 'change', (v) => {
     const s = Math.floor(v / seg)
@@ -35,8 +37,12 @@ export default function CompetitionWheel({ comps, spin, onLanded }: { comps: Com
     // bring the middle of slice i under the pointer at the top
     const target = current - (current % 360) + 360 * 6 + (360 - (i * seg + seg / 2))
     spinning.current = true
-    animate(rotate, target, reduce ? { duration: 0 } : { duration: 3.6, ease: [0.12, 0.8, 0.18, 1] }).then(() => {
+    setBusy(true)
+    run.current = animate(rotate, target, reduce ? { duration: 0 } : { duration: 2.4, ease: [0.12, 0.8, 0.18, 1] })
+    run.current.then(() => {
       spinning.current = false
+      run.current = null
+      setBusy(false)
       sfx.flip()
       onLanded()
     })
@@ -48,7 +54,8 @@ export default function CompetitionWheel({ comps, spin, onLanded }: { comps: Com
   }).join(', ')
 
   return (
-    <div className="cw-stage">
+    // tap the wheel to skip to where it lands (the result was decided when it started)
+    <div className={`cw-stage ${busy ? 'skippable' : ''}`} onClick={() => run.current?.complete()} title={busy ? 'Tap to skip' : undefined}>
       <div className="cw-pointer" aria-hidden />
       <motion.div className="cw-wheel" style={{ background: `conic-gradient(${gradient})`, rotate }} aria-label={`Wheel of ${comps.length} competitions`}>
         {comps.map((c, i) => {

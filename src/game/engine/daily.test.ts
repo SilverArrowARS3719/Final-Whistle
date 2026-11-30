@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FORMATIONS } from '../data/formations'
-import { addDays, bestRating, bestStreakOf, dailyFor, dailyNumber, playDaily, RULES, shareText, streakOf, OPTIONS, type DayRecord } from './daily'
+import { addDays, bestRating, bestStreakOf, dailyFor, dailyNumber, playDaily, RULES, shareText, streakOf, OPTIONS, type DailyResult, type DayRecord } from './daily'
 import { effectiveOvr } from './position'
 
 const DAYS = Array.from({ length: 60 }, (_, i) => addDays('2026-11-12', i))
@@ -56,7 +56,7 @@ describe('daily draft', () => {
     // the best picks should land around 5-7 on average: hard to get 9, not hopeless
     expect(best / 30).toBeGreaterThan(4)
     expect(best / 30).toBeLessThan(8)
-    expect(worst / 30).toBeLessThan(best / 30 - 1)
+    expect(worst / 30).toBeLessThan(best / 30 - 0.75) // v2.2 added many decent full-backs and wide players, so the worst picks hurt a bit less
   })
 
   it('same picks, same result', () => {
@@ -66,13 +66,14 @@ describe('daily draft', () => {
   })
 
   it('counts streaks', () => {
-    const done: DayRecord = { picks: [], result: { points: 5, gf: 3, ga: 2, rating: 85, outcomes: ['W', 'L', 'WP'], scores: [[1, 0], [0, 1], [2, 2]], pens: [null, null, [4, 3]] } }
+    const result: DailyResult = { points: 5, gf: 3, ga: 2, rating: 85, outcomes: ['W', 'L', 'WP'], scores: [[1, 0], [0, 1], [2, 2]], pens: [null, null, [4, 3]] }
+    const done: DayRecord = { picks: [], result }
     const h = { '2026-11-10': done, '2026-11-11': done, '2026-11-12': done, '2026-11-08': done }
     expect(streakOf(h, '2026-11-12')).toBe(3)
     expect(streakOf(h, '2026-11-13')).toBe(3) // today not played yet: streak still alive
     expect(streakOf(h, '2026-11-14')).toBe(0)
     expect(bestStreakOf(h)).toBe(3)
-    expect(shareText(dailyFor('2026-11-12'), done.result!, 3)).toContain('🔥 3-day streak')
+    expect(shareText(dailyFor('2026-11-12'), result, 3)).toContain('🔥 3-day streak')
   })
 })
 

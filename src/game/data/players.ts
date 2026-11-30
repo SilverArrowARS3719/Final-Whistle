@@ -2,6 +2,7 @@ import { KEEPERS_AND_DEFENDERS } from './rows/defenders'
 import { MIDFIELDERS } from './rows/midfielders'
 import { ATTACKERS } from './rows/attackers'
 import { DEPTH } from './rows/depth'
+import { WIDE } from './rows/wide'
 import { WORLD_CUP_WINNERS } from './honours'
 
 export type Pos =
@@ -177,7 +178,7 @@ const ROWS: Row[] = [
   ['Vangelis Pavlidis', 78, 'ST', 'Greece', 'Benfica|AZ Alkmaar', 'LP|ED', '20s'],
 ]
 
-export const PLAYERS: Player[] = [...ROWS, ...KEEPERS_AND_DEFENDERS, ...MIDFIELDERS, ...ATTACKERS, ...DEPTH].map(([name, ovr, pos, nation, clubs, leagues, era], id) => ({
+export const PLAYERS: Player[] = [...ROWS, ...KEEPERS_AND_DEFENDERS, ...MIDFIELDERS, ...ATTACKERS, ...DEPTH, ...WIDE].map(([name, ovr, pos, nation, clubs, leagues, era], id) => ({
   id, name, ovr, nation, era,
   wc: WORLD_CUP_WINNERS.has(name),
   positions: pos.split(',') as Pos[],

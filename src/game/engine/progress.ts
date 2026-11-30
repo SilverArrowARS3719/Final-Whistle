@@ -33,7 +33,7 @@ const MODES: Mode[] = ['xi', 'sot', 'chaos', 'auction', 'winners']
 export const ACHIEVEMENTS: Achievement[] = [
   { id: 'kickoff', name: 'Kick-off', desc: 'Finish your first game.', xp: 50, done: (s) => s.played >= 1 },
   { id: 'silverware', name: 'Silverware', desc: 'Win a game.', xp: 75, done: (s) => s.won >= 1 },
-  { id: 'daily-habit', name: 'Daily habit', desc: 'Finish a Daily Draft.', xp: 50, done: (s) => s.dailies >= 1 },
+  { id: 'daily-habit', name: 'Daily habit', desc: 'Finish a Daily.', xp: 50, done: (s) => s.dailies >= 1 },
   { id: 'beat-machine', name: 'Beat the machine', desc: 'Beat a CPU opponent.', xp: 75, done: (s) => s.cpuWon >= 1 },
   { id: 'goat', name: 'Greatest of all time', desc: 'Win All-Time XI.', xp: 100, done: (s) => won(s, 'xi') },
   { id: 'twisted', name: 'Twisted', desc: 'Win Stick or Twist.', xp: 100, done: (s) => won(s, 'sot') },
@@ -46,7 +46,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'full-house', name: 'Full house', desc: 'Finish a game with four or more players.', xp: 75, done: (s) => s.fourPlayer >= 1 },
   { id: 'bragging', name: 'Bragging rights', desc: 'Win an online game.', xp: 100, done: (s) => s.onlineWon >= 1 },
   { id: 'full-kit', name: 'Full kit', desc: 'Finish a game in all five modes.', xp: 150, done: (s) => MODES.every((m) => (s.byMode[m]?.played ?? 0) > 0) },
-  { id: 'flawless', name: 'Flawless', desc: 'Score 9/9 in a Daily Draft.', xp: 200, done: (s) => s.perfectDailies >= 1 },
+  { id: 'flawless', name: 'Flawless', desc: 'Score 9/9 in a Daily.', xp: 200, done: (s) => s.perfectDailies >= 1 },
   { id: 'week', name: 'Week in, week out', desc: 'A seven-day Daily streak.', xp: 250, done: (s) => s.bestStreak >= 7 },
   { id: 'serial', name: 'Serial winner', desc: 'Win 10 games.', xp: 250, done: (s) => s.won >= 10 },
   { id: 'full-set', name: 'The full set', desc: 'Win all six trophies in Team of Winners.', xp: 300, done: (s) => s.fullSets >= 1 },
@@ -97,7 +97,7 @@ export function apply(p: Progress, e: GameEvent, now = Date.now()): { next: Prog
     s.bestStreak = Math.max(s.bestStreak, e.streak)
     if (e.points === 9) s.perfectDailies++
     xp += XP.daily + XP.dailyPoint * e.points + Math.min(e.streak, 10) * 5
-    reason = `Daily Draft ${e.points}/9`
+    reason = `Daily ${e.points}/9`
   } else if (e.kind === 'share') { s.shares++; xp += XP.share; reason = 'Shared' }
   else { s.rematches++; xp += XP.rematch; reason = 'Rematch' }
 

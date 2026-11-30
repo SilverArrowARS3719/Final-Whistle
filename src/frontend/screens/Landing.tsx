@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotionConfig } from 'motion/react'
 import { ArrowRight, CalendarCheck, CaretLeft, CaretRight, Fire, LockSimple } from '@phosphor-icons/react'
-import { dailyFor, dayKey, loadDaily, streakOf } from '../../game/engine/daily'
+import { dailyNumber, dayKey, loadDaily, streakOf } from '../../game/engine/daily'
+import { KINDS, kindFor } from '../../game/engine/puzzles'
 import Atmosphere from '../components/Atmosphere'
 import Ticker from '../components/Ticker'
 import { useProgress } from './Profile'
@@ -49,12 +50,16 @@ export default function Landing({ onPlay, onDaily, resume }: { onPlay: (m: Mode)
 
   const [dragging, setDragging] = useState(false)
   const dragged = useRef(false)
-  // autoplay keeps running on hover, pauses while dragging; each change restarts the timer
+  // autoplay waits while the pointer is over the modes, and stops for good once you tap, swipe or use the keys,
+  // so the Play button never changes mode under your finger
+  const [hover, setHover] = useState(false)
+  const [touched, setTouched] = useState(false)
+  const auto = !reduce && !dragging && !hover && !touched
   useEffect(() => {
-    if (reduce || dragging) return
+    if (!auto) return
     const id = setTimeout(() => setSlide([(i + 1) % SLIDES.length, 1]), AUTOPLAY_MS)
     return () => clearTimeout(id)
-  }, [i, reduce, dragging])
+  }, [i, auto])
 
 
   // the first card is the mode on the left; the next two follow
@@ -84,11 +89,13 @@ export default function Landing({ onPlay, onDaily, resume }: { onPlay: (m: Mode)
       if (Math.abs(g.acc) > 40) {
         const dir = Math.sign(g.acc) // read now: the updater below may run after acc is reset
         setSlide(([cur]) => [(cur + dir + SLIDES.length) % SLIDES.length, dir])
+        setTouched(true)
         g.acc = 0; g.locked = true; g.lockedAt = now
       }
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLElement && e.target.closest('input, textarea, [role=dialog]')) return
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') setTouched(true)
       if (e.key === 'ArrowRight') setSlide(([cur]) => [(cur + 1) % SLIDES.length, 1])
       if (e.key === 'ArrowLeft') setSlide(([cur]) => [(cur - 1 + SLIDES.length) % SLIDES.length, -1])
     }
@@ -123,7 +130,9 @@ export default function Landing({ onPlay, onDaily, resume }: { onPlay: (m: Mode)
         dragElastic={0.5}
         dragSnapToOrigin
         // a drag that ends on a card or button must not also click it
-        onPointerDownCapture={() => { dragged.current = false }}
+        onPointerDownCapture={() => { dragged.current = false; setTouched(true) }}
+        onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHover(true) }}
+        onPointerLeave={() => setHover(false)}
         onClickCapture={(e) => { if (dragged.current) { e.stopPropagation(); e.preventDefault() } }}
         onDragStart={() => { dragged.current = true; setDragging(true) }}
         onDragEnd={(_, info) => {
@@ -136,7 +145,7 @@ export default function Landing({ onPlay, onDaily, resume }: { onPlay: (m: Mode)
         <nav className="rail" aria-label="Game modes">
           {SLIDES.map((x, k) => (
             <button key={x.n} className={k === i ? 'on' : ''} onClick={() => go(k)} aria-label={x.title} aria-current={k === i}>
-              {k === i && !reduce && <span className="fill" key={i} style={{ animationDuration: `${AUTOPLAY_MS}ms` }} />}
+              {k === i && auto && <span className="fill" key={i} style={{ animationDuration: `${AUTOPLAY_MS}ms` }} />}
             </button>
           ))}
           <span className="rail-num num">0{i + 1}</span>
@@ -152,7 +161,7 @@ export default function Landing({ onPlay, onDaily, resume }: { onPlay: (m: Mode)
           {onDaily && !todays && (
             <motion.button className="daily-pill" onClick={onDaily} initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}>
               <CalendarCheck weight="fill" />
-              <span><span className="dp-long">Today's puzzle · </span>Daily Draft #{dailyFor(today).number}</span>
+              <span><span className="dp-long">Daily #{dailyNumber(today)} · </span>{KINDS[kindFor(today)].name}</span>
               <b>Play <ArrowRight weight="bold" /></b>
               {streak > 0 && <span className="streak"><Fire weight="fill" /> {streak}</span>}
             </motion.button>

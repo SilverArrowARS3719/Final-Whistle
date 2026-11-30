@@ -28,7 +28,7 @@ export default function Friends({ me, social, onJoin, onChallenge, onRejoin, onS
   const { friends, incoming, outgoing, invites } = social
 
   useEffect(() => {
-    const id = setTimeout(() => searchUsers(q, me.id).then(setFound), 200) // debounce typing
+    const id = setTimeout(() => searchUsers(q).then(setFound), 300) // debounce typing
     return () => clearTimeout(id)
   }, [q, me.id])
 
@@ -115,7 +115,8 @@ export default function Friends({ me, social, onJoin, onChallenge, onRejoin, onS
               <MagnifyingGlass style={{ position: 'absolute', left: 13, top: 15, color: 'var(--faint)' }} />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search usernames" style={{ paddingLeft: 36 }} aria-label="Search usernames" />
             </label>
-            {q.trim().length >= 2 && found.length === 0 && <p className="small dim">Nobody with a username starting "{q.trim()}".</p>}
+            {q.trim().length > 0 && q.trim().length < 3 && <p className="small dim">Type at least 3 letters.</p>}
+            {q.trim().length >= 3 && found.length === 0 && <p className="small dim">Nobody with a username starting "{q.trim()}".</p>}
             {found.map((p) => {
               const r = relation(p.id)
               return (

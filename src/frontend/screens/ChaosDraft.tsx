@@ -185,7 +185,15 @@ export default function ChaosDraft({ teams: start, order, settings, onDone }: Pr
       <Turn seat={ti}><div className="stack">
         {dock}
         <h2><HandGrabbing weight="fill" color="var(--accent)" /> {team.name}: steal a player</h2>
-        <p className="dim">He replaces your player in the same slot (yours goes back to the pool). They get a random sub-80 player instead.</p>
+        <div className="panel pad steal-how">
+          <b>How Steal works</b>
+          <ol className="dim small">
+            <li>Tap any player below from another team. You can only take players from slots both teams have already filled.</li>
+            <li>He moves into <b>your</b> team in the same slot number. The player you had in that slot goes back into the pool.</li>
+            <li>The other team gets a random player rated under 80 for that slot, so they're not left empty.</li>
+            <li>Then you make your normal pick for this round. Shielded players can't be stolen.</li>
+          </ol>
+        </div>
         {teams.map((t, vi) => vi !== ti && (
           <div key={vi} className="stack" style={{ gap: 8 }}>
             <span className="label">{t.name}</span>
@@ -193,13 +201,14 @@ export default function ChaosDraft({ teams: start, order, settings, onDone }: Pr
               {t.picks.slice(0, round).map((p, slotIdx) => p && (
                 <button key={p.id} className="pick-tile" disabled={t.shielded?.includes(p.id)} onClick={() => done(steal(teams, ti, vi, slotIdx, available, rng))}>
                   <PlayerCard p={p} tilt={false} />
-                  <span className="tag">{t.shielded?.includes(p.id) ? 'Shielded' : `${slotsOf(t)[slotIdx].pos} → your ${slotsOf(team)[slotIdx].pos}`}</span>
+                  <span className="tag">{t.shielded?.includes(p.id) ? 'Shielded' : `Goes to your ${slotsOf(team)[slotIdx].pos}`}</span>
+                  {!t.shielded?.includes(p.id) && team.picks[slotIdx] && <span className="tag">You give up {team.picks[slotIdx]!.name} ({team.picks[slotIdx]!.ovr})</span>}
                 </button>
               ))}
             </div>
           </div>
         ))}
-        <div><button className="btn ghost" onClick={() => done(teams)}>Don't steal</button></div>
+        <div><button className="btn ghost" onClick={() => done(teams)}>Don't steal, just pick</button></div>
       </div></Turn>
     )
   }

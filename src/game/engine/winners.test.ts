@@ -96,7 +96,7 @@ describe('team of winners career', () => {
     console.log('career', r)
     expect(r.league).toBeGreaterThan(0.25)
     expect(r.league).toBeLessThan(0.55)
-    expect(r.ucl).toBeGreaterThan(0.1)
+    expect(r.ucl).toBeGreaterThan(0.08) // ~0.09 since the pick order stopped snaking: the second picker's squads are a touch weaker
     expect(r.ucl).toBeLessThan(0.3)
     expect(r.set).toBeGreaterThan(0.02)
     expect(r.set).toBeLessThan(0.12)

@@ -64,7 +64,7 @@ export const CARDS: Card[] = [
   fx('reverse', 'Reverse', 'wild', 'rare', 'reverse', 'Table card: pick order is reversed this round.'),
   fx('lucky-dip', 'Lucky Dip', 'wild', 'rare', 'luckyDip', 'Your pick is chosen at random for you.'),
   fx('speed', 'Speed Round', 'wild', 'common', 'speed', `Only ${CHAOS.speedSeconds} seconds for your pick.`),
-  fx('steal', 'Steal', 'wild', 'legendary', 'steal', 'Before you pick, you may steal one player from an opponent. They get a random sub-80 replacement.'),
+  fx('steal', 'Steal', 'wild', 'legendary', 'steal', 'Take one player from another team before your normal pick. He swaps into your team in the same slot (the player you had there goes back to the pool) and they get a random player rated under 80 instead.'),
   fx('shield', 'Shield', 'wild', 'rare', 'shield', 'Table card: everyone may protect one player from steals and swaps for the rest of the game.'),
   fx('pass-it-on', 'Pass It On', 'wild', 'legendary', 'passItOn', 'Table card: after this round, everyone hands their newest pick to the player on their left.'),
   fx('calm', 'Calm Before the Storm', 'none', 'common', undefined, 'No rule this round.'),

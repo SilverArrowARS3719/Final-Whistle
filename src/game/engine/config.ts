@@ -49,8 +49,11 @@ export const SIM = {
   keeperHowlerBelow: 70,
   keeperHowlerK: 0.05,
   bigChance: 0.24, // chance quality counted as a "big chance"
-  yellowRate: 0.019, // x match 'heat' 0.45-1.55: about 1.5 to 5 yellows a game
-  straightRedRate: 0.0007,
+  yellowRate: 0.019, // per team, x match 'heat' 0.6-1.4: about 3-4 yellows a game in all, like the Premier League
+  straightRedRate: 0.0008,
+  bookedCaution: 0.25, // a booked player is this much less likely to be booked again
+  maxReds: 2, maxRedsSmall: 1, // sendings-off per team; small-sided games are never wrecked
+
   redCardHit: { chance: 0.82, oppChance: 1.2, poss: -0.06 },
   fatiguePerMin: 0.38,
   fatigueOvrStart: 72, // below this fitness the player loses OVR
@@ -66,7 +69,7 @@ export const CAREER = {
   seasons: 3,
   goalBase: 1.3, gapK: 0.075, homeEdge: 0.6, // home edge in rating points
   formSpread: 1.5, // opponents' rating wobbles this much season to season
-  oppOffset: -6.5, // drafted squads mix champions with minnows, so opponents are scaled to keep titles winnable
+  oppOffset: -4, // squads carry EA FC 27 ratings; drafted squads mix champions with minnows, so opponents are scaled to keep titles winnable
   depthWeight: 0.15, // a thin bench costs this share of the XI-bench gap
   uclDirect: 16, uclPlayoff: 10, // league-phase points for the last 16 / knockout play-off
   uclQualify: 4, // finish in the top 4 to play the Champions League next season

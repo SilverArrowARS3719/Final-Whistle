@@ -7,9 +7,10 @@ export type Invite = { id: number; game_id: string; mode: string | null; from: P
 
 import { fail } from './errors'
 
-export async function searchUsers(q: string, me: string): Promise<Person[]> {
-  if (q.trim().length < 2) return []
-  const { data } = await supabase!.from('profiles').select('id, username').ilike('username', `${q.trim()}%`).neq('id', me).limit(8)
+/** Players whose username starts with this (3 letters or more). The server limits it so nobody can list everyone. */
+export async function searchUsers(q: string): Promise<Person[]> {
+  if (q.trim().length < 3) return []
+  const { data } = await supabase!.rpc('find_players', { p_query: q.trim() })
   return (data ?? []) as Person[]
 }
 export async function sendFriendRequest(me: string, to: string) {
@@ -47,7 +48,7 @@ export function useSocial(me: string | null) {
     if (!supabase || !me) return
     refresh()
     const ch = supabase
-      .channel(`social:${me}`)
+      .channel(`social:${me}`, { config: { private: true } })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'game_invites', filter: `to_user=eq.${me}` }, refresh)
       .subscribe()

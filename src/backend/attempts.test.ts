@@ -7,18 +7,18 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
 describe('login attempt limit', () => {
   beforeEach(() => clearMisses())
 
-  it('allows five misses, then makes you wait, doubling each time up to 15 minutes', () => {
-    expect([1, 4].map(waitAfter)).toEqual([0, 0])
-    expect([5, 6, 7].map(waitAfter)).toEqual([30_000, 60_000, 120_000])
-    expect(waitAfter(30)).toBe(15 * 60_000)
+  it('allows three tries, then makes you wait, doubling each time up to 30 minutes', () => {
+    expect([1, 2].map(waitAfter)).toEqual([0, 0])
+    expect([3, 4, 5].map(waitAfter)).toEqual([60_000, 120_000, 240_000])
+    expect(waitAfter(30)).toBe(30 * 60_000)
   })
 
-  it('locks after the fifth miss and unlocks when the wait is over', () => {
-    for (let i = 0; i < 4; i++) recordMiss(1000)
+  it('locks after the third miss and unlocks when the wait is over', () => {
+    recordMiss(1000); recordMiss(1000)
     expect(lockedFor(1000)).toBe(0)
     recordMiss(1000)
-    expect(lockedFor(1000)).toBe(30_000)
-    expect(lockedFor(31_000)).toBe(0)
+    expect(lockedFor(1000)).toBe(60_000)
+    expect(lockedFor(61_000)).toBe(0)
     clearMisses()
     expect(lockedFor(1000)).toBe(0)
   })

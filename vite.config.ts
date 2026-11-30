@@ -16,11 +16,13 @@ function noSecrets(env: Record<string, string>) {
 // Content Security Policy: the page may only run its own scripts and talk to its own Supabase project, so even
 // if someone slipped HTML into a username, the browser would refuse to run it or send data anywhere else.
 // Build only: the dev server injects inline scripts for hot reload.
-function csp(supabaseUrl?: string): Plugin {
+function csp(supabaseUrl?: string, captcha?: boolean): Plugin {
   const api = supabaseUrl ? new URL(supabaseUrl) : null
+  const turnstile = captcha ? ' https://challenges.cloudflare.com' : '' // the "not a robot" check, when it's switched on
   const policy = [
     "default-src 'self'",
-    "script-src 'self'",
+    `script-src 'self'${turnstile}`,
+    `frame-src 'self'${turnstile}`,
     "style-src 'self' 'unsafe-inline'", // motion sets inline styles
     "img-src 'self' data: blob:", // data: = the two-step QR code
     "font-src 'self'",
@@ -44,7 +46,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
   noSecrets(env)
   return {
-    plugins: [react(), csp(env.VITE_SUPABASE_URL)],
+    plugins: [react(), csp(env.VITE_SUPABASE_URL, !!env.VITE_TURNSTILE_SITE_KEY)],
     resolve: {
       // only the icons in src/frontend/icons.ts get bundled (the package's own entry ships all of them)
       alias: [{ find: /^@phosphor-icons\/react$/, replacement: fileURLToPath(new URL('./src/frontend/icons.ts', import.meta.url)) }],

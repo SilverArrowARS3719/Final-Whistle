@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import { PLAYERS } from '../../game/data/players'
 import { WINNER_PLAYERS } from '../../game/data/winners'
 import { dailyFor, dayKey, hashString, loadDaily, streakOf } from '../../game/engine/daily'
+import { KINDS, kindFor } from '../../game/engine/puzzles'
 import { ACHIEVEMENTS, levelOf, type Progress } from '../../game/engine/progress'
 
 const TIPS = [
@@ -19,13 +20,17 @@ export default function Ticker({ progress }: { progress: Progress }) {
   const items = useMemo(() => {
     const d = dailyFor(today)
     const history = loadDaily()
+    const kind = history[today]?.kind ?? kindFor(today)
+    const done = history[today]?.result
     const elite = PLAYERS.filter((p) => p.ovr >= 90)
     const legend = elite[hashString(`legend:${today}`) % elite.length]
     const lv = levelOf(progress.xp)
     const streak = streakOf(history, today)
     const nextBadge = ACHIEVEMENTS.find((a) => !progress.achievements[a.id])
     const out: [string, string][] = [
-      ["Today's Daily", `${d.rule.name} · ${d.formation} · ${history[today]?.result ? `you scored ${history[today].result!.points}/9` : `beat ${d.opponents.map((o) => o.name).join(', ')}`}`],
+      ["Today's Daily", kind === 'draft'
+        ? `${d.rule.name} · ${d.formation} · ${done ? `you scored ${done.points}/9` : `beat ${d.opponents.map((o) => o.name).join(', ')}`}`
+        : `${KINDS[kind].name} · ${done ? `you scored ${done.points}/9` : KINDS[kind].blurb}`],
       ['Legend of the day', `${legend.name} · ${legend.ovr} · ${legend.positions[0]} · ${legend.nation}, ${legend.era}`],
       ['Your form', `Level ${lv.level} ${lv.title} · ${progress.stats.won} win${progress.stats.won === 1 ? '' : 's'} from ${progress.stats.played} game${progress.stats.played === 1 ? '' : 's'}${streak ? ` · ${streak}-day Daily streak` : ''}`],
       ['In the pool', `${PLAYERS.length} all-time players · ${WINNER_PLAYERS.length} current trophy holders · 5 ways to play`],

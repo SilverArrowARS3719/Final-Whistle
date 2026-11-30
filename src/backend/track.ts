@@ -55,7 +55,7 @@ async function flush() {
   if (!supabase || !queue.length) return
   const batch = queue
   queue = []
-  const { error } = await supabase.from('events').insert(batch)
+  const { error } = await supabase.rpc('track_events', { p_events: batch }) // the server limits how many it takes
   if (error) queue = [...batch, ...queue].slice(-500) // try again on the next tick
 }
 

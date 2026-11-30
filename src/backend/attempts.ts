@@ -1,11 +1,11 @@
-// Slows down password and code guessing in this browser: 5 free tries, then a wait that doubles with every
-// further miss (30 s, 1 min, 2 min… up to 15 min). The server has its own per-network limit on top
+// Slows down password and code guessing in this browser: 3 tries, then a wait that doubles with every
+// further miss (1 min, 2 min, 4 min… up to 30 min). The server has its own per-network limit on top
 // (Supabase > Authentication > Rate Limits), which is the one a script can't get around.
 
 const KEY = 'fw-login-fails'
-const FREE = 5
-const BASE_MS = 30_000
-const MAX_MS = 15 * 60_000
+const FREE = 3
+const BASE_MS = 60_000
+const MAX_MS = 30 * 60_000
 
 type Fails = { n: number; until: number }
 const read = (): Fails => {

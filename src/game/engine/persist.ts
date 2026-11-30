@@ -47,8 +47,10 @@ export function diff(a: unknown, b: unknown, path: string[] = []): Op[] {
 }
 
 // Immutable path set: copies only along the path so React sees what changed.
+const UNSAFE = new Set(['__proto__', 'constructor', 'prototype'])
 export function setIn(root: unknown, path: string[], value: unknown): unknown {
   if (!path.length) return value
+  if (path.some((k) => UNSAFE.has(k))) return root // another player's move can't reach into object internals
   const [k, ...rest] = path
   const base = Array.isArray(root) ? [...root] : isObj(root) ? { ...root } : {}
   ;(base as Record<string, unknown>)[k] = setIn((base as Record<string, unknown>)[k], rest, value)
@@ -94,8 +96,55 @@ class LocalStore implements Store {
     for (const k of [...this.cache.keys()]) if (k.startsWith(scope)) this.cache.delete(k)
     this.subs.forEach((f) => f())
   }
+  /** Drop what's in memory only (the saved data underneath changed hands). */
+  forget() { this.cache.clear() }
 }
 export const localStore = new LocalStore()
+
+// ---------- one device, several players ----------
+// What belongs to whoever is playing: progress, name, daily history, colours, saved game. Each account gets
+// its own; signing in puts the last player's away and brings this one's back. Device settings stay shared.
+const MINE = ['fw-progress', 'fw-profile', 'fw-daily', 'fw-theme', 'fw-online-game', 'fw-feedback-ask', 'fw-saved-at']
+const HOLDER = 'fw-slot' // whose data is out right now: an account id, or 'guest' (playing without an account)
+const KEEP = 'fw-slot-keep' // '0' when that account chose not to stay logged in here: its data leaves with it
+const SHELF = 'fw-shelf:' // everyone else's, put away: fw-shelf:<id> → { key: value }
+const mine = (k: string) => MINE.includes(k) || k.startsWith(PREFIX)
+
+/** This player's saved data on this device, as { key: value } (what a cloud save holds). */
+export function slotData(): Record<string, string> {
+  const out: Record<string, string> = {}
+  try { for (const k of Object.keys(localStorage)) if (mine(k)) out[k] = localStorage.getItem(k)! } catch { /* nothing stored */ }
+  return out
+}
+/** Swap in a cloud save for this player (only their own keys; anything else in it is ignored). */
+export function replaceSlot(data: Record<string, unknown>) {
+  try {
+    Object.keys(slotData()).forEach((k) => localStorage.removeItem(k))
+    for (const [k, v] of Object.entries(data)) if (mine(k) && typeof v === 'string') localStorage.setItem(k, v)
+  } catch { /* storage blocked */ }
+  localStore.forget()
+}
+
+/** Make the saved data on this device `who`'s. keep = false: when they go, their data goes with them (it's saved
+ *  with their account) instead of waiting on this device. Returns true when it changed hands. */
+export function switchSlot(who: string, keep = true) {
+  try {
+    // before slots existed nobody was recorded, so that data stays with playing without an account
+    const holder = localStorage.getItem(HOLDER) ?? 'guest'
+    const holderKeeps = localStorage.getItem(KEEP) !== '0'
+    localStorage.setItem(KEEP, keep ? '1' : '0')
+    if (holder === who) return false
+    const out = slotData()
+    Object.keys(out).forEach((k) => localStorage.removeItem(k))
+    if (Object.keys(out).length && holderKeeps) localStorage.setItem(SHELF + holder, JSON.stringify(out))
+    const back = JSON.parse(localStorage.getItem(SHELF + who) ?? '{}') as Record<string, string>
+    Object.entries(back).forEach(([k, v]) => localStorage.setItem(k, v))
+    localStorage.removeItem(SHELF + who)
+    localStorage.setItem(HOLDER, who)
+  } catch { /* storage blocked: nothing saved, so nothing to mix up */ }
+  localStore.forget()
+  return true
+}
 export const StoreContext = createContext<Store>(localStore)
 
 // Drop saved offline keys starting with `scope` (the whole saved game when empty).

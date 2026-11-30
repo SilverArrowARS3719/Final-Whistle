@@ -8,12 +8,18 @@ const FORMATS: [number, string, string][] = [
   [4, 'Knockout', 'Semi-finals, then a final.'],
   [8, 'Big knockout', 'Quarter-finals, semis, then a final.'],
 ]
+// Team of Winners has no tournament: every club plays its own three seasons and the trophies decide it
+const CAREER_FORMATS: [number, string, string][] = [
+  [2, 'Two clubs', 'Race each other for the six trophies.'],
+  [3, 'Three clubs', 'Same seasons, three trophy cabinets.'],
+  [4, 'Four clubs', 'Most trophies after three seasons wins.'],
+]
 
 const CPU_NAMES = ['Robo Pep', 'Klopp-o-tron', 'Don Carlo 3000', 'Mourinh-o-matic', 'Zizou Unit', 'Sir Alex AI', 'Cruyff Engine']
 
-type Props = { onStart: (names: string[], cpu: boolean[]) => void; me?: string; onOnline?: () => void; cpuAllowed?: boolean }
+type Props = { onStart: (names: string[], cpu: boolean[]) => void; me?: string; onOnline?: () => void; cpuAllowed?: boolean; career?: boolean }
 
-export default function Setup({ onStart, me, onOnline, cpuAllowed = false }: Props) {
+export default function Setup({ onStart, me, onOnline, cpuAllowed = false, career = false }: Props) {
   const [count, setCount] = useState(2)
   const [names, setNames] = useState([me && me !== 'Guest' ? me : '', ...Array(7).fill('')])
   const [cpu, setCpu] = useState(Array(8).fill(false) as boolean[])
@@ -30,7 +36,7 @@ export default function Setup({ onStart, me, onOnline, cpuAllowed = false }: Pro
       </div>
       <div className="setup">
         <div className="count-tiles" role="radiogroup" aria-label="Number of players">
-          {FORMATS.map(([c, title, line]) => (
+          {(career ? CAREER_FORMATS : FORMATS).map(([c, title, line]) => (
             <button key={c} role="radio" aria-checked={count === c} className={`count-tile ${count === c ? 'on' : ''}`} onClick={() => setCount(c)}>
               <span className="count-num">{c}</span>
               <span className="count-copy"><b>{title}</b><span>{line}</span></span>

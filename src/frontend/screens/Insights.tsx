@@ -9,7 +9,7 @@ const MODE_NAMES: Record<string, string> = { xi: 'All-Time XI', sot: 'Stick or T
 const SCREEN_NAMES: Record<string, string> = {
   modes: 'Landing', home: 'Mode intro', setup: "Who's playing", spinner: 'Pick order', formation: 'Formation', size: 'Auction size', draft: 'Draft',
   handover: 'Hand-over', modedraft: 'Mode draft', done: 'Draft done', tactics: 'Tactics', match: 'Match', tournament: 'Tournament', career: 'Career',
-  daily: 'Daily Draft', profile: 'Profile', login: 'Login', insights: 'Insights', landing: 'Landing',
+  daily: 'Daily', profile: 'Profile', login: 'Login', insights: 'Insights', landing: 'Landing',
 }
 const pct = (x: number | null) => (x === null ? '–' : `${Math.round(x * 100)}%`)
 
@@ -83,7 +83,7 @@ export default function Insights() {
                 {s.modes.map((m) => (
                   <tr key={m.mode}><td>{MODE_NAMES[m.mode] ?? m.mode}</td><td className="num">{m.started}</td><td className="num">{m.finished}</td><td className="num">{m.started ? pct(m.finished / m.started) : '–'}</td></tr>
                 ))}
-                <tr><td>Daily Draft</td><td className="num" colSpan={2}>{s.dailyDraft.players} players</td><td className="num">avg {s.dailyDraft.avgPoints.toFixed(1)}/9</td></tr>
+                <tr><td>Daily</td><td className="num" colSpan={2}>{s.dailyDraft.players} players</td><td className="num">avg {s.dailyDraft.avgPoints.toFixed(1)}/9</td></tr>
               </tbody>
             </table>
           </section>

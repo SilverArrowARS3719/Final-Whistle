@@ -16,6 +16,7 @@ export async function createGame(mode: string): Promise<GameRow> {
 export async function joinByCode(code: string): Promise<GameRow> {
   const { data, error } = await supabase!.rpc('join_game', { p_code: code })
   fail(error)
+  if (!(data as GameRow | null)?.id) throw new Error('No game with that code')
   return data as GameRow
 }
 export async function leaveGame(id: string) {
@@ -29,8 +30,9 @@ export async function inviteToGame(gameId: string, from: string, to: string, mod
   const { error } = await supabase!.from('game_invites').insert({ game_id: gameId, from_user: from, to_user: to, mode })
   if (error?.code !== '23505') fail(error) // already invited is fine
 }
+/** The host's device reports who won. The server checks the game was really played (record_result in schema.sql). */
 export async function recordResult(game: GameRow, winnerSeat: number) {
-  await supabase!.from('results').insert({ game_id: game.id, mode: game.mode, winner: game.players[winnerSeat]?.id ?? null, players: game.players.map((p) => p.id) })
+  await supabase!.rpc('record_result', { p_game: game.id, p_winner: game.players[winnerSeat]?.id ?? null })
 }
 
 /** Games I'm in that haven't finished, newest first, so I can rejoin them. */
@@ -44,7 +46,7 @@ export async function myGames(me: string): Promise<GameRow[]> {
 // Live updates for one row (lobby joins/leaves, start). Returns an unsubscribe.
 export function watchGame(id: string, onChange: (g: GameRow | null) => void) {
   const ch = supabase!
-    .channel(`row:${id}`)
+    .channel(`row:${id}`, { config: { private: true } }) // private: only players in the game may listen (can_use_channel)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'games', filter: `id=eq.${id}` }, (p) =>
       onChange(p.eventType === 'DELETE' ? null : (p.new as GameRow)))
     .subscribe()
@@ -53,7 +55,9 @@ export function watchGame(id: string, onChange: (g: GameRow | null) => void) {
 
 // The shared game state. Every change is (1) applied here at once, (2) broadcast to the other players over a
 // realtime channel (tens of ms), and (3) saved to the database so a refresh or late reconnect resumes it.
-// shortcut: anyone in the game may write any key (fine between friends); add server-side turn checks before going public.
+// shortcut: anyone in the game may write any key (the server limits how fast, and only players get in); checking
+// turns would mean running each mode's rules on the server, so a player could still cheat in their own game.
+// The channel is private: the database decides who may listen and send (can_use_channel in schema.sql).
 export class OnlineStore implements Store {
   canInit: boolean
   private state: Record<string, unknown>
@@ -70,7 +74,7 @@ export class OnlineStore implements Store {
     this.state = reviveDeep(game.state ?? {})
     this.known = new Set(Object.keys(this.state))
     this.channel = supabase!
-      .channel(`game:${game.id}`, { config: { broadcast: { self: false, ack: false } } })
+      .channel(`game:${game.id}`, { config: { private: true, broadcast: { self: false, ack: false } } })
       .on('broadcast', { event: 'ops' }, ({ payload }) => this.apply(payload.ops as Op[], true))
       .on('broadcast', { event: 'react' }, ({ payload }) => this.reactions.forEach((f) => f(payload as Reaction)))
       .subscribe((status) => {
@@ -88,11 +92,11 @@ export class OnlineStore implements Store {
     Object.keys(this.state).filter((k) => k.startsWith(scope) && this.state[k] != null).forEach((k) => this.set(k, null))
   }
 
-  /** Emoji reactions are fire-and-forget: broadcast only, never saved. */
-  react(emoji: string, from: string) {
-    const r = { emoji, from, id: Math.random() }
-    this.reactions.forEach((f) => f(r))
-    this.channel.send({ type: 'broadcast', event: 'react', payload: r })
+  /** Emoji reactions go through the server, which signs them with your username so nobody can fake one from you. */
+  react(emoji: string) {
+    supabase!.rpc('react_game', { p_game: this.gameId, p_emoji: emoji }).then(({ error }) => {
+      if (error && import.meta.env.DEV) console.warn('Reaction not sent:', error)
+    })
   }
   onReact(fn: (r: Reaction) => void) {
     this.reactions.add(fn)

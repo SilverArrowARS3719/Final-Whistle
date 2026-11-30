@@ -10,7 +10,11 @@ import { createGame, fetchGame, inviteToGame, joinByCode, leaveGame, OnlineStore
 import { useSocial } from '../backend/social'
 import { setTrackedUser } from '../backend/track'
 import { setFeedbackUser } from './components/Feedback'
-import { onlineReady } from '../backend/supabase'
+import Notices from './components/Notices'
+import { ownerStatus, type OwnerStatus } from '../backend/owner'
+import { onlineReady, resetLinkExpired } from '../backend/supabase'
+import { applyTheme, savedTheme } from './theme/palettes'
+import { keepSaving } from '../backend/saves'
 import Login, { openLoginOn } from './screens/Login'
 import Reactions from './components/Reactions'
 import Coach from './components/Coach'
@@ -22,21 +26,29 @@ import { BootSkeleton, PageSkeleton } from './components/Skeleton'
 const Friends = lazy(() => import('./screens/Friends'))
 const Lobby = lazy(() => import('./screens/Lobby'))
 const Seasons = lazy(() => import('./screens/Seasons'))
+const Owner = lazy(() => import('./screens/Owner'))
 
 const SAVED = 'fw-online-game' // the online game this device is part of, so a refresh rejoins it
 const saved = { get: () => { try { return localStorage.getItem(SAVED) } catch { return null } }, set: (id: string | null) => { try { if (id) localStorage.setItem(SAVED, id); else localStorage.removeItem(SAVED) } catch { /* not remembered */ } } }
 
-type View = 'app' | 'friends' | 'lobby' | 'leagues'
+type View = 'app' | 'friends' | 'lobby' | 'leagues' | 'owner'
 
 export default function Root() {
-  const { session, account, setAccount, needsCode, loading } = useAccount()
+  const { session, account, setAccount, needsCode, loading, resetting, doneResetting } = useAccount()
   const social = useSocial(account?.id ?? null)
   const [view, setView] = useState<View>('app')
   const [lobby, setLobby] = useState<GameRow | null>(null)
   const [online, setOnline] = useState<{ game: GameRow; store: OnlineStore } | null>(null)
   const [pending, setPending] = useState<string | null>(saved.get) // an online game we left to look around
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState(resetLinkExpired ? 'That reset link has expired or was already used. Ask for a new one: Log in, then Forgot password.' : '')
   useEffect(() => { setTrackedUser(account?.id ?? null); setFeedbackUser(account?.username ?? null) }, [account?.id, account?.username])
+  // owners get an Owner tools item in the menu (the database decides who that is)
+  const [owner, setOwner] = useState<OwnerStatus>('player')
+  useEffect(() => { if (account) ownerStatus().then(setOwner); else setOwner('player') }, [account])
+  // each account has its own colours too (useAccount already swapped in this player's saved data)
+  useEffect(() => applyTheme(savedTheme()), [account?.id])
+  // progress is saved with the account while signed in (and pulled back on the next sign-in, on any device)
+  useEffect(() => (account ? keepSaving() : undefined), [account?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const enter = useCallback((g: GameRow) => {
     setOnline((cur) => {
@@ -126,6 +138,14 @@ export default function Root() {
       </div>
     )
 
+  // came in through a "forgot password" email: a new password before anything else
+  if (onlineReady && session && resetting)
+    return (
+      <div className="shell">
+        <Login onDone={() => {}} onAccount={() => {}} onNewPassword={() => { doneResetting(); setNotice("New password saved. You're logged in.") }} />
+      </div>
+    )
+
   // signed in but no username yet
   if (onlineReady && session && !loading && !account)
     return (
@@ -152,7 +172,7 @@ export default function Root() {
       <div className="shell">
         <header className="topbar social-head">
           <div className="row" style={{ gap: 14, flexWrap: 'nowrap' }}>
-            {(view === 'friends' || view === 'leagues') && <button className="btn ghost sm tb-btn" onClick={() => setView('app')} aria-label="Back"><ArrowLeft weight="bold" /> <span className="tb-label">Back</span></button>}
+            {(view === 'friends' || view === 'leagues' || view === 'owner') && <button className="btn ghost sm tb-btn" onClick={() => setView('app')} aria-label="Back"><ArrowLeft weight="bold" /> <span className="tb-label">Back</span></button>}
             {(view === 'friends' || view === 'leagues') && <nav className="social-tabs" aria-label="Social"><button className={view === 'leagues' ? 'on' : ''} onClick={() => setView('leagues')}>Leagues</button><button className={view === 'friends' ? 'on' : ''} onClick={() => setView('friends')}>Friends{social.invites.length + social.incoming.length > 0 && <span className="badge num">{social.invites.length + social.incoming.length}</span>}</button></nav>}
             <span className="wordmark"><LogoMark />{APP_NAME.split(' ')[0]} <i>{APP_NAME.split(' ').slice(1).join(' ')}</i></span>
           </div>
@@ -162,6 +182,7 @@ export default function Root() {
         <Suspense fallback={<PageSkeleton />}>
         {view === 'friends' && <Friends me={account} social={social} onJoin={join} onChallenge={challenge} onRejoin={open} onSeasons={() => setView('leagues')} />}
         {view === 'leagues' && <Seasons me={account} friends={social.friends} onPlay={playLeague} />}
+        {view === 'owner' && <Owner onProfile={() => { localStore.set('screen', 'profile'); setView('app') }} />}
         {view === 'lobby' && lobby && (
           <Lobby
             game={lobby}
@@ -180,11 +201,12 @@ export default function Root() {
     <StoreContext.Provider value={online?.store ?? localStore}>
       <OnlineContext.Provider value={info}>
         <App
-          key={online?.game.id ?? 'local'}
+          key={online?.game.id ?? account?.id ?? 'guest'} // a fresh start for each player: nothing carries over from the last one
           account={account}
           invites={social.invites.length + social.incoming.length}
           onFriends={() => setView('friends')}
           onLeagues={() => setView('leagues')}
+          onOwner={owner === 'player' ? undefined : () => setView('owner')}
           onPlayOnline={account ? playOnline : undefined}
           onLeaveOnline={online ? leaveOnline : undefined}
           onRecordResult={online && info.isHost ? (seat) => recordResult(online.game, seat) : undefined}
@@ -197,6 +219,7 @@ export default function Root() {
         )}
         {notice && <p className="online-pill toast" role="status" onClick={() => setNotice('')}>{notice}</p>}
         {online && account && <Reactions store={online.store} me={account.username} />}
+        {account && <Notices me={account.id} />}
       </OnlineContext.Provider>
     </StoreContext.Provider>
   )

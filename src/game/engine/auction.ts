@@ -51,3 +51,26 @@ export function nextBidder(order: number[], active: number[], leader: number | n
   const after = order.slice(order.indexOf(from) + 1).concat(order.slice(0, order.indexOf(from) + 1))
   return after.find((i) => contenders.includes(i)) ?? null
 }
+
+/** The most a team can bid: it always keeps the minimum bid for each of its other empty slots, so nobody ends up unable to finish their team. */
+export const maxBid = (budget: number, t: Team) => Math.max(0, Math.round((budget - AUCTION.minBid * (openSlots(t).length - 1)) * 10) / 10)
+
+/** The next team to put a player up, after `last`, among teams that still have empty slots. null = everyone is full. */
+export function nextNominator(order: number[], teams: Team[], last: number | null): number | null {
+  const at = last === null ? -1 : order.indexOf(last)
+  const after = order.slice(at + 1).concat(order.slice(0, at + 1))
+  return after.find((i) => openSlots(teams[i]).length > 0) ?? null
+}
+
+/** A few players for the nominating team to choose from, each one able to fill one of its empty slots where possible. */
+export function lotChoices(team: Team, available: Player[], rng: Rng, n = 3): Player[] {
+  const slots = slotsOf(team)
+  const out: Player[] = []
+  for (let k = 0; k < n * 4 && out.length < n; k++) {
+    const pos = slots[pick(rng, openSlots(team))].pos
+    const fits = available.filter((p) => p.positions.includes(pos) && !out.includes(p))
+    const p = fits.length ? pick(rng, fits) : randomLot(available.filter((x) => !out.includes(x)), rng)
+    if (p) out.push(p)
+  }
+  return out
+}

@@ -9,6 +9,7 @@ import { fillBench, newTeam, slotsOf, type Team } from './draft'
 import { effectiveOvr, penalty } from './position'
 import { makeRng, pick, shuffle, type Rng } from './rng'
 import { simulateMatch, type MatchResult } from './sim'
+import type { Kind } from './puzzles'
 
 export const OPTIONS = 3
 const LAUNCH = '2026-11-12' // Daily #1
@@ -155,7 +156,9 @@ export function shareText(d: Daily, r: DailyResult, streak: number) {
 }
 
 // ---------- this device's daily history ----------
-export type DayRecord = { picks: number[]; result?: DailyResult }
+// kind: which game the day was (missing = the Daily Draft, from before there were others). moves: a puzzle's
+// guesses so far, kept so a refresh can't buy extra tries. vote: their say on making it a main game.
+export type DayRecord = { picks: number[]; result?: DailyResult | { points: number }; kind?: Kind; moves?: number[][]; vote?: 'main' | 'daily' }
 const HKEY = 'fw-daily'
 export function loadDaily(): Record<string, DayRecord> {
   try { return JSON.parse(localStorage.getItem(HKEY) ?? '{}') } catch { return {} }

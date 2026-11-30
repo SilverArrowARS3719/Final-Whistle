@@ -38,9 +38,9 @@ const ASKS: Ask[] = [
   {
     key: 'goal', pose: 'whistle', say: "What's your daily goal?",
     options: [
-      { id: '1', icon: <CalendarCheck weight="fill" />, label: 'Casual', hint: 'The Daily Draft' },
-      { id: '2', icon: <Lightning weight="fill" />, label: 'Regular', hint: 'Daily Draft + 1 game' },
-      { id: '4', icon: <Fire weight="fill" />, label: 'Serious', hint: 'Daily Draft + 3 games' },
+      { id: '1', icon: <CalendarCheck weight="fill" />, label: 'Casual', hint: 'The Daily' },
+      { id: '2', icon: <Lightning weight="fill" />, label: 'Regular', hint: 'The Daily + 1 game' },
+      { id: '4', icon: <Fire weight="fill" />, label: 'Serious', hint: 'The Daily + 3 games' },
     ],
   },
   {
@@ -152,7 +152,7 @@ export default function Welcome({ onPlay, onHaveAccount, loggedIn = false, onClo
                   <span className="label">Kicko recommends</span>
                   <b>{MODE_NAME[rec.mode]}</b>
                   <span className="rec-why">{rec.why}</span>
-                  {answers.goal && <span className="small">Daily goal: {answers.goal === 1 ? 'the Daily Draft' : `Daily Draft + ${answers.goal - 1} game${answers.goal > 2 ? 's' : ''}`} · aiming for a {answers.streak ?? 7}-day streak</span>}
+                  {answers.goal && <span className="small">Daily goal: {answers.goal === 1 ? 'the Daily' : `the Daily + ${answers.goal - 1} game${answers.goal > 2 ? 's' : ''}`} · aiming for a {answers.streak ?? 7}-day streak</span>}
                 </div>
               </motion.div>
             )}

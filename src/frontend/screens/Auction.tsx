@@ -1,10 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
-import { ArrowRight, Gavel, Question, SignOut } from '@phosphor-icons/react'
-import { PLAYERS, type Player, surname } from '../../game/data/players'
+import { ArrowRight, CaretDown, Crown, Gavel, HandPalm, Info, Question } from '@phosphor-icons/react'
+import { PLAYERS, type Player } from '../../game/data/players'
 import PlayerCard from '../components/PlayerCard'
 import { AUCTION } from '../../game/engine/config'
-import { bestSlot, freeFill, nextBidder, openSlots, randomLot, type AuctionKind } from '../../game/engine/auction'
+import { bestSlot, freeFill, lotChoices, maxBid, nextBidder, nextNominator, openSlots, type AuctionKind } from '../../game/engine/auction'
 import { slotsOf, type Team } from '../../game/engine/draft'
 import { effectiveOvr } from '../../game/engine/position'
 import { usePersist } from '../../game/engine/persist'
@@ -13,141 +13,197 @@ import { sfx } from '../../game/engine/sfx'
 import { budgetFor } from './SizePick'
 import { HostOnly, Turn, useIsHost } from '../online'
 
+// How it works, like a fantasy auction draft: teams take turns to put a player up (nominate), the nominator
+// opens at the minimum bid, then bidding goes round the table. On your turn you raise or pass; passing only
+// takes you out of this player. When everyone else has passed, the top bidder wins him.
+
 type Props = { teams: Team[]; order: number[]; kind: AuctionKind; onDone: (teams: Team[], gone: Set<number>) => void }
-type Phase = 'lot' | 'bidding' | 'sold' | 'free'
-type Sale = { winner: number | null; price: number; slot: number }
+type Phase = 'nominate' | 'bidding' | 'sold' | 'free'
+type Sale = { winner: number; price: number; slot: number }
 const money = (m: number) => `£${m % 1 ? m.toFixed(1) : m}M`
 const RAISES = [0.5, 1, 2, 5]
 const rng = makeRng(Date.now())
+const HELP_KEY = 'auction-help-seen'
+const helpSeen = () => { try { return localStorage.getItem(HELP_KEY) === '1' } catch { return false } }
+
+function HowItWorks() {
+  const [open, setOpen] = useState(() => !helpSeen())
+  const toggle = () => {
+    setOpen(!open)
+    try { localStorage.setItem(HELP_KEY, '1') } catch { /* private mode: it just opens again next time */ }
+  }
+  return (
+    <div className={`panel auction-help ${open ? 'open' : ''}`}>
+      <button className="auction-help-head" onClick={toggle} aria-expanded={open}>
+        <Info weight="fill" /> How the auction works <CaretDown weight="bold" className="caret" />
+      </button>
+      {open && (
+        <ol>
+          <li><b>Take turns to nominate.</b> Each turn one team picks a player to put up for auction. That team opens the bidding at {money(AUCTION.minBid)}.</li>
+          <li><b>Bid or pass.</b> Bidding goes round the table. On your turn, raise the price or pass. Passing only takes you out of <i>this</i> player; you can bid on the next one.</li>
+          <li><b>Last bidder standing wins.</b> When everyone else has passed, the top bid buys him. He goes into the empty slot in your team he suits best.</li>
+          <li><b>Mind your money.</b> Your max bid always keeps {money(AUCTION.minBid)} back for each of your other empty slots, so you can always finish your team.</li>
+        </ol>
+      )}
+    </div>
+  )
+}
 
 export default function Auction({ teams: start, order, kind, onDone }: Props) {
   const size = start[0].picks.length as 5 | 7
   const blind = kind === 'blind'
   const [teams, setTeams] = usePersist('auction:teams', start)
   const [budgets, setBudgets] = usePersist('auction:budgets', start.map(() => budgetFor(size)))
-  const [gone, setGone] = usePersist<number[]>('auction:gone', [])
+  const [gone] = usePersist<number[]>('auction:gone', [])
   const [lot, setLot] = usePersist<Player | null>('auction:lot', null)
-  const [phase, setPhase] = usePersist<Phase>('auction:phase', 'lot')
+  const [choices, setChoices] = usePersist<Player[]>('auction:choices', [])
+  const [nom, setNom] = usePersist<number | null>('auction:nom', null)
+  const [phase, setPhase] = usePersist<Phase>('auction:phase', 'nominate')
   const [active, setActive] = usePersist<number[]>('auction:active', [])
+  const [passed, setPassed] = usePersist<number[]>('auction:passed', [])
   const [leader, setLeader] = usePersist<number | null>('auction:leader', null)
   const [price, setPrice] = usePersist('auction:price', 0)
   const [turn, setTurn] = usePersist('auction:turn', 0)
-  const [unsold, setUnsold] = usePersist('auction:unsold', 0)
   const [free, setFree] = usePersist<{ team: number; p: Player }[]>('auction:free', [])
   const [sale, setSale] = usePersist<Sale | null>('auction:sale', null)
   const [lots, setLots] = usePersist('auction:lots', 0)
 
   const finished = useRef(false)
   const isHost = useIsHost()
-  const available = (ts: Team[], g: number[]) => {
-    const used = new Set([...g, ...ts.flatMap((t) => t.picks.filter(Boolean).map((p) => p!.id))])
+  const available = (ts: Team[]) => {
+    const used = new Set([...gone, ...ts.flatMap((t) => t.picks.filter(Boolean).map((p) => p!.id))])
     return PLAYERS.filter((p) => !used.has(p.id))
   }
+  const cap = (ts: Team[], bs: number[], i: number) => maxBid(bs[i], ts[i])
 
-  // Next lot, or free players when bidding no longer makes sense:
-  // only one team still needs players, nobody else can afford a bid, or too many lots in a row went unsold.
-  const openLot = (ts: Team[], bs: number[], g: number[], unsoldRun: number) => {
+  // Next nomination, or free players when bidding no longer makes sense (only one team still needs players).
+  const openLot = (ts: Team[], bs: number[], lastNom: number | null) => {
     const need = order.filter((i) => openSlots(ts[i]).length)
     if (!need.length) {
-      if (!finished.current) onDone(ts, new Set(g)) // a double-tap on the last "Next lot" must not finish twice
+      if (!finished.current) onDone(ts, new Set(gone)) // a double-tap on the last "Next player" must not finish twice
       finished.current = true
-      return
-    }
-    const bidders = need.filter((i) => bs[i] >= AUCTION.minBid)
-    if (need.length === 1 || bidders.length <= 1 || unsoldRun >= AUCTION.maxUnsoldInARow) {
-      const everyone = need.length === 1 || bidders.length <= 1
-      const r = freeFill(ts, need, available(ts, g), rng, everyone ? Infinity : 1)
-      setTeams(r.teams)
-      setFree(r.given)
-      setUnsold(0)
-      setPhase('free')
       return
     }
     setTeams(ts)
     setBudgets(bs)
-    setGone(g)
-    setUnsold(unsoldRun)
-    setLot(randomLot(available(ts, g), rng))
-    setLots(lots + 1)
-    setActive(bidders)
-    setLeader(null)
-    setPrice(0)
-    setTurn(bidders[0])
+    if (need.length === 1) {
+      const r = freeFill(ts, need, available(ts), rng)
+      setTeams(r.teams)
+      setFree(r.given)
+      setPhase('free')
+      return
+    }
+    const n = nextNominator(order, ts, lastNom)!
+    setNom(n)
+    setChoices(lotChoices(ts[n], available(ts), rng))
+    setLot(null)
     setSale(null)
-    setPhase('lot')
+    setPhase('nominate')
     sfx.flip()
   }
 
-  // first visit opens the first lot; after a refresh the saved lot is kept
+  // first visit opens the first nomination; after a refresh the saved state is kept
   useEffect(() => {
-    if (!lot && phase === 'lot' && isHost) openLot(teams, budgets, gone, 0) // one device draws the lot
+    // one device deals the choices; 'lot' is a save from the old auction screen
+    if (isHost && ((phase === 'nominate' && !choices.length) || (phase as string) === 'lot')) openLot(teams, budgets, nom)
   }, [])
 
-  const advance = (from: number, act: number[], lead: number | null) => {
-    const next = nextBidder(order, act, lead, from)
-    if (next !== null) return setTurn(next)
-    // bidding over
-    if (lead === null) {
-      setSale({ winner: null, price: 0, slot: -1 })
-    } else {
-      const slot = bestSlot(teams[lead], lot!)
-      setSale({ winner: lead, price, slot })
-      sfx.sold()
-    }
+  const sell = (winner: number, at: number, ts = teams) => {
+    setSale({ winner, price: at, slot: bestSlot(ts[winner], lot!) })
     setPhase('sold')
+    sfx.sold()
   }
+
+  // the nominator opens at the minimum bid; teams that can't go higher are out straight away
+  const nominate = (p: Player) => {
+    if (nom === null) return
+    setLot(p)
+    setLots(lots + 1)
+    const open = AUCTION.minBid
+    const act = order.filter((i) => openSlots(teams[i]).length && (i === nom || cap(teams, budgets, i) >= open + AUCTION.step))
+    setActive(act)
+    setPassed([])
+    setLeader(nom)
+    setPrice(open)
+    const next = nextBidder(order, act, nom, nom)
+    if (next === null) {
+      setSale({ winner: nom, price: open, slot: bestSlot(teams[nom], p) })
+      setPhase('sold')
+      sfx.sold()
+      return
+    }
+    setTurn(next)
+    setPhase('bidding')
+    sfx.flip()
+  }
+
   const raise = (to: number) => {
     setPrice(to)
     setLeader(turn)
-    // the price used in advance() must be the new one
-    const next = nextBidder(order, active, turn, turn)
+    // anyone who can't afford to go higher drops out on their own
+    const act = active.filter((i) => i === turn || cap(teams, budgets, i) >= to + AUCTION.step)
+    setActive(act)
+    const next = nextBidder(order, act, turn, turn)
     if (next !== null) return setTurn(next)
-    setSale({ winner: turn, price: to, slot: bestSlot(teams[turn], lot!) })
-    sfx.sold()
-    setPhase('sold')
+    sell(turn, to)
   }
-  const drop = () => {
+  const pass = () => {
     const act = active.filter((i) => i !== turn)
     setActive(act)
-    advance(turn, act, leader)
+    setPassed([...passed, turn])
+    const next = nextBidder(order, act, leader, turn)
+    if (next !== null) return setTurn(next)
+    sell(leader!, price)
   }
 
   const afterSale = () => {
     if (!sale || !lot) return
-    if (sale.winner === null) return openLot(teams, budgets, [...gone, lot.id], unsold + 1)
     const w = sale.winner
     const ts = teams.map((t, i) => (i === w ? { ...t, picks: t.picks.map((x, j) => (j === sale.slot ? lot : x)) } : t))
     const bs = budgets.map((b, i) => (i === w ? Math.round((b - sale.price) * 10) / 10 : b))
-    openLot(ts, bs, gone, 0)
+    openLot(ts, bs, nom)
+  }
+
+  // whose status to show on each row of the board
+  const status = (i: number): [string, string] | null => {
+    if (!openSlots(teams[i]).length) return ['Full', 'muted']
+    if (phase === 'nominate' && i === nom) return ['Nominating', 'turn']
+    if (phase !== 'bidding') return null
+    if (i === turn) return ['Their turn', 'turn']
+    if (i === leader) return ['Top bid', 'lead']
+    if (passed.includes(i)) return ['Passed', 'muted']
+    if (!active.includes(i)) return ["Can't afford", 'muted']
+    return ['In', '']
   }
 
   const board = (
     <div className="panel pad auction-board">
-      {order.map((i) => (
-        <div key={i} className={`ab-row ${phase === 'bidding' && i === turn ? 'turn' : ''} ${leader === i && phase === 'bidding' ? 'leading' : ''}`}>
-          <span className="ab-name">{teams[i].name}{phase === 'bidding' && !active.includes(i) && openSlots(teams[i]).length > 0 && <span className="dim small"> · out</span>}</span>
-          <span className="num ab-money">{money(budgets[i])}</span>
-          <div className="ab-bar"><motion.span animate={{ width: `${(budgets[i] / budgetFor(size)) * 100}%` }} /></div>
-          <div className="ab-slots">
-            {slotsOf(teams[i]).map((s, j) => (
-              <span key={j} className={teams[i].picks[j] ? 'on' : ''} title={teams[i].picks[j]?.name ?? s.pos}>{teams[i].picks[j]?.ovr ?? s.pos}</span>
-            ))}
+      <div className="ab-head small dim"><span>Team</span><span>Budget · max bid</span></div>
+      {order.map((i) => {
+        const st = status(i)
+        return (
+          <div key={i} className={`ab-row ${st?.[1] === 'turn' ? 'turn' : ''} ${st?.[1] === 'lead' ? 'leading' : ''}`}>
+            <span className="ab-name">{teams[i].name} {st && <span className={`ab-chip ${st[1]}`}>{st[1] === 'lead' && <Crown weight="fill" />}{st[0]}</span>}</span>
+            <span className="num ab-money">{money(budgets[i])}{openSlots(teams[i]).length > 0 && <span className="dim small"> · max {money(cap(teams, budgets, i))}</span>}</span>
+            <div className="ab-bar"><motion.span animate={{ width: `${(budgets[i] / budgetFor(size)) * 100}%` }} /></div>
+            <div className="ab-slots">
+              {slotsOf(teams[i]).map((s, j) => (
+                <span key={j} className={teams[i].picks[j] ? 'on' : ''} title={teams[i].picks[j]?.name ?? `${s.pos}: empty`}>{teams[i].picks[j]?.ovr ?? s.pos}</span>
+              ))}
+            </div>
           </div>
-        </div>
-      ))}
+        )
+      })}
     </div>
   )
+  const side = <div className="stack">{board}<HowItWorks /></div>
 
   if (phase === 'free')
     return (
       <div className="split">
         <div className="stack">
           <h2>Free players</h2>
-          <p className="dim">
-            {order.filter((i) => openSlots(teams[i]).length).length === 0 && free.length
-              ? 'Only one team still needed players, so there was nothing to bid against. They get the rest for free:'
-              : `${AUCTION.maxUnsoldInARow} lots in a row went unsold, or nobody else could afford a bid. Free players for whoever still needs one:`}
-          </p>
+          <p className="dim">Only one team still had empty slots, so there was nobody to bid against. They fill the rest for free:</p>
           <div className="pick-grid">
             {free.map(({ team, p }) => (
               <motion.div key={p.id} className="pick-tile" initial={{ rotateY: 180, opacity: 0 }} animate={{ rotateY: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 90, damping: 14 }}>
@@ -155,91 +211,116 @@ export default function Auction({ teams: start, order, kind, onDone }: Props) {
               </motion.div>
             ))}
           </div>
-          <HostOnly><div><button className="btn primary lg" onClick={() => openLot(teams, budgets, gone, 0)}>Continue <ArrowRight weight="bold" /></button></div></HostOnly>
+          <HostOnly><div><button className="btn primary lg" onClick={() => openLot(teams, budgets, nom)}>Continue <ArrowRight weight="bold" /></button></div></HostOnly>
         </div>
-        {board}
+        {side}
       </div>
     )
 
-  if (!lot) return null
-  const showPlayer = !blind || phase === 'sold'
-  const card = showPlayer ? (
-    <motion.div key={`face-${lot.id}`} initial={{ rotateY: 180, scale: 0.8 }} animate={{ rotateY: 0, scale: 1.3 }} transition={{ type: 'spring', stiffness: 80, damping: 13 }} style={{ transformPerspective: 1000 }}>
-      <PlayerCard p={lot} />
-    </motion.div>
-  ) : (
-    <motion.div key="mystery" className="pcard mystery" initial={{ rotateY: -90 }} animate={{ rotateY: 0, scale: 1.3 }} transition={{ type: 'spring', stiffness: 80, damping: 13 }}>
-      <Question size={72} weight="bold" />
-      <span className="nm">Mystery player</span>
+  const mystery = (p: Player, big = true) => (
+    <motion.div key={`m-${p.id}`} className="pcard mystery" initial={{ rotateY: -90 }} animate={{ rotateY: 0, scale: big ? 1.3 : 1 }} transition={{ type: 'spring', stiffness: 80, damping: 13 }}>
+      <Question size={big ? 72 : 52} weight="bold" />
+      <span className="nm">Mystery {p.positions[0]}</span>
     </motion.div>
   )
 
-  if (phase === 'lot')
+  if (phase === 'nominate') {
+    if (nom === null || !choices.length) return null
     return (
       <div className="split">
-        <div className="chaos-stage" style={{ minHeight: 0 }}>
-          <span className="dim">Lot {lots}{blind ? ' · Blind auction' : ''}</span>
-          <div style={{ margin: '60px 0' }}>{card}</div>
-          <p className="dim" style={{ maxWidth: '46ch' }}>
-            {blind ? 'Nobody knows who this is until someone wins him. Could be a legend, could be a squad player.' : 'Any position: whoever wins him puts him in their best-fitting open slot.'} {active.map((i) => teams[i].name).join(', ')} can bid.
-          </p>
-          <HostOnly><button className="btn primary lg" onClick={() => setPhase('bidding')}><Gavel weight="fill" /> Start bidding</button></HostOnly>
-        </div>
-        {board}
-      </div>
-    )
-
-  if (phase === 'bidding') {
-    const max = budgets[turn]
-    return (
-      <div className="split">
-        <Turn seat={turn}>
-        <div className="chaos-stage bid-stage" style={{ minHeight: 0 }}>
-          <div style={{ margin: '50px 0 40px' }}>{card}</div>
-          <div className="price">
-            <span className="dim">{leader === null ? 'No bids yet' : `${teams[leader].name} leads`}</span>
-            <motion.b key={price} className="num" initial={{ scale: 1.4, color: '#d2ef5b' }} animate={{ scale: 1, color: '#e9eee4' }}>{money(price)}</motion.b>
+        <Turn seat={nom}>
+          <div className="stack">
+            <span className="dim">Player {lots + 1}</span>
+            <h2 className="to-act">{teams[nom].name}, put a player up for auction</h2>
+            <p className="dim" style={{ maxWidth: '58ch' }}>
+              Pick one. You open the bidding at <b className="accent">{money(AUCTION.minBid)}</b>, then everyone else gets a turn to raise or pass.
+              {blind && ' Blind auction: you only see each player\'s position until he is sold.'}
+            </p>
+            <div className="pick-grid nominate-grid">
+              {choices.map((p) => {
+                const slot = bestSlot(teams[nom], p)
+                const pos = slotsOf(teams[nom])[slot].pos
+                return (
+                  <button key={p.id} className="pick-tile nominate-tile" onClick={() => nominate(p)}>
+                    {blind ? mystery(p, false) : <PlayerCard p={p} tilt={false} />}
+                    <span className="tag">{blind ? `Plays ${p.positions.join('/')}` : `Your ${pos}: ${effectiveOvr(p, pos)}`}</span>
+                    <span className="btn primary sm"><Gavel weight="fill" /> Nominate</span>
+                  </button>
+                )
+              })}
+            </div>
           </div>
-          <h2 className="to-act">{teams[turn].name}, your bid</h2>
-          <div className="row" style={{ justifyContent: 'center' }}>
-            {RAISES.map((r) => {
-              const to = Math.round((price + r) * 10) / 10
-              return <button key={r} className="btn primary" disabled={to > max} onClick={() => raise(to)}>{money(to)}</button>
-            })}
-            <button className="btn glass" disabled={max <= price} onClick={() => raise(max)}>All in {money(max)}</button>
-          </div>
-          <button className="btn ghost" onClick={drop}><SignOut weight="bold" /> Drop out</button>
-          <p className="small dim">Budget {money(max)}. Bids are open: everyone sees them. Last bidder standing wins.</p>
-        </div>
         </Turn>
-        {board}
+        {side}
       </div>
     )
   }
 
-  // sold / unsold reveal
+  if (!lot) return null
+  const card = !blind || phase === 'sold' ? (
+    <motion.div key={`face-${lot.id}`} initial={{ rotateY: 180, scale: 0.8 }} animate={{ rotateY: 0, scale: 1.3 }} transition={{ type: 'spring', stiffness: 80, damping: 13 }} style={{ transformPerspective: 1000 }}>
+      <PlayerCard p={lot} />
+    </motion.div>
+  ) : mystery(lot)
+
+  if (phase === 'bidding') {
+    const max = cap(teams, budgets, turn)
+    const slot = bestSlot(teams[turn], lot)
+    const pos = slotsOf(teams[turn])[slot].pos
+    const left = active.filter((i) => i !== leader).length
+    return (
+      <div className="split">
+        <Turn seat={turn}>
+          <div className="chaos-stage bid-stage" style={{ minHeight: 0 }}>
+            <span className="dim">Player {lots}{blind ? ' · Blind auction' : ''} · nominated by {teams[nom ?? 0].name}</span>
+            <div style={{ margin: '50px 0 40px' }}>{card}</div>
+            <div className="price">
+              <span className="dim">Top bid</span>
+              <motion.b key={price} className="num" initial={{ scale: 1.4, color: '#d2ef5b' }} animate={{ scale: 1, color: '#e9eee4' }}>{money(price)}</motion.b>
+              <span className="ab-chip lead"><Crown weight="fill" /> {teams[leader!].name}</span>
+            </div>
+            <h2 className="to-act">{teams[turn].name}, your turn</h2>
+            <p className="dim small">
+              {blind ? 'Mystery player' : lot.name} would play {pos} for you{blind ? "" : `, rated ${effectiveOvr(lot, pos)}`}. You can bid up to <b className="accent num">{money(max)}</b>.
+            </p>
+            <div className="row" style={{ justifyContent: 'center' }}>
+              {RAISES.map((r) => {
+                const to = Math.round((price + r) * 10) / 10
+                return <button key={r} className="btn primary" disabled={to > max} onClick={() => raise(to)}>Bid {money(to)}</button>
+              })}
+              {max > price + 5 && <button className="btn glass" onClick={() => raise(max)}>Max {money(max)}</button>}
+            </div>
+            <button className="btn ghost" onClick={pass}><HandPalm weight="bold" /> Pass on this player</button>
+            <p className="small dim">
+              Passing takes you out of this player only. {left <= 1 ? `If you pass, ${teams[leader!].name} wins him for ${money(price)}.` : `${left} teams can still bid.`}
+            </p>
+          </div>
+        </Turn>
+        {side}
+      </div>
+    )
+  }
+
+  // sold
+  const w = sale?.winner ?? 0
   return (
     <div className="split">
       <div className="chaos-stage" style={{ minHeight: 0 }}>
         <div style={{ position: 'relative', margin: '60px 0' }}>
           {card}
-          <motion.div className={`stamp ${sale?.winner !== null ? 'sold' : 'unsold'}`} initial={{ scale: 3, opacity: 0, rotate: -20 }} animate={{ scale: 1, opacity: 1, rotate: -12 }} transition={{ delay: blind ? 0.9 : 0.3, type: 'spring', stiffness: 260, damping: 14 }}>
-            {sale?.winner !== null ? `Sold ${money(sale!.price)}` : 'Unsold'}
+          <motion.div className="stamp sold" initial={{ scale: 3, opacity: 0, rotate: -20 }} animate={{ scale: 1, opacity: 1, rotate: -12 }} transition={{ delay: blind ? 0.9 : 0.3, type: 'spring', stiffness: 260, damping: 14 }}>
+            Sold {money(sale?.price ?? 0)}
           </motion.div>
         </div>
-        <p className="dim">
-          {sale && sale.winner !== null ? (
-            <>
-              <b style={{ color: 'var(--chalk)' }}>{teams[sale.winner].name}</b> {blind ? 'won the mystery player: ' : 'wins '}
-              <b style={{ color: 'var(--chalk)' }}>{lot.name}</b> ({lot.ovr}), going in at {slotsOf(teams[sale.winner])[sale.slot].pos} as a {effectiveOvr(lot, slotsOf(teams[sale.winner])[sale.slot].pos)}.
-            </>
-          ) : (
-            <>Nobody bid. {blind ? `It was ${lot.name} (${lot.ovr}). ` : ''}{surname(lot.name)} is gone for good.</>
-          )}
-        </p>
-        <HostOnly><button className="btn primary lg" onClick={afterSale}>Next lot <ArrowRight weight="bold" /></button></HostOnly>
+        {sale && (
+          <p className="dim">
+            <b style={{ color: 'var(--chalk)' }}>{teams[w].name}</b> {blind ? 'won the mystery player: ' : 'wins '}
+            <b style={{ color: 'var(--chalk)' }}>{lot.name}</b> ({lot.ovr}) for {money(sale.price)}. He goes in at {slotsOf(teams[w])[sale.slot].pos}, rated {effectiveOvr(lot, slotsOf(teams[w])[sale.slot].pos)}.
+          </p>
+        )}
+        <HostOnly><button className="btn primary lg" onClick={afterSale}>Next player <ArrowRight weight="bold" /></button></HostOnly>
       </div>
-      {board}
+      {side}
     </div>
   )
 }

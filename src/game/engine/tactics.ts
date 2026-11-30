@@ -105,7 +105,7 @@ export const DEF_MODS: Record<DefApproach, Mods> = {
   Deep: { poss: -0.05, chance: -0.1, oppChance: -0.08, oppQuality: -0.1 },
   Balanced: {},
   High: { poss: 0.03, oppChance: -0.05, oppQuality: 0.05, fatigue: 0.1 },
-  Aggressive: { poss: 0.05, oppChance: -0.08, oppQuality: 0.08, cards: 0.8, fatigue: 0.25 },
+  Aggressive: { poss: 0.05, oppChance: -0.08, oppQuality: 0.08, cards: 0.4, fatigue: 0.25 },
 }
 
 // Extra quality multiplier for MY build-up against THEIR defensive approach.

@@ -28,13 +28,8 @@ export function newTeam(name: string, formation: string, custom?: Slot[]): Team 
   return { name, formation, slots: custom, picks: slots.map(() => null), bench: [], tactics: defaultTactics(slots.map((s) => s.pos)) }
 }
 
-// Snake draft: pickNo 0..n*11-1 → index into round-1 order.
-export function drafterAt(pickNo: number, order: number[]): number {
-  const n = order.length
-  const round = Math.floor(pickNo / n)
-  const i = pickNo % n
-  return order[round % 2 === 0 ? i : n - 1 - i]
-}
+// The spinner's order, the same every round: pickNo 0..n*11-1 → index into that order.
+export const drafterAt = (pickNo: number, order: number[]) => order[pickNo % order.length]
 export const roundOf = (pickNo: number, n: number) => Math.floor(pickNo / n)
 
 export function autoPick(available: Player[], slot: Pos, rng: Rng): Player {

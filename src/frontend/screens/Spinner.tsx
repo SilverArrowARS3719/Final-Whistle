@@ -106,7 +106,7 @@ export default function Spinner({ names, onDone }: { names: string[]; onDone: (o
                 </motion.div>
               ))}
             </div>
-            <p className="dim small">The order snakes: whoever picks last in a round also picks first in the next.</p>
+            <p className="dim small">This order stays the same for every position.</p>
             <div className="row">
               <HostOnly>
                 <button className="btn ghost" onClick={() => spin()}><ArrowsClockwise /> Spin again</button>

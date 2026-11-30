@@ -16,7 +16,7 @@ SHOWCASE.picks = [
 const REEL = [...PLAYERS].sort((a, b) => b.ovr - a.ovr).filter((_, i) => i % 3 === 0).slice(0, 24)
 
 const STEPS = [
-  ['Spin', 'A wheel decides who picks first. After that the order snakes back and forth.'],
+  ['Spin', 'A wheel sets the pick order. It stays the same for every position.'],
   ['Draft', 'Eleven rounds, one slot each. Once a player is taken, nobody else can have him.'],
   ['Set up', 'Pick a build-up style, a defensive approach, width, line height and a role for every player.'],
   ['Kick off', 'The match plays out in thirty seconds. Extra time and penalties if it comes to that.'],

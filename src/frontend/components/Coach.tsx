@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Compass, X } from '@phosphor-icons/react'
 import Kicko, { type Pose } from './Kicko'
-import { getPrefs } from '../prefs'
+import { getPrefs, setPrefs } from '../prefs'
 import { consent, onConsent } from '../../backend/consent'
 
 // Kicko's tips: a short card for every screen, shown the first time you land there and any time you
@@ -11,7 +11,7 @@ type Tip = { title: string; pose: Pose; points: string[] }
 export const TIPS: Record<string, Tip> = {
   modes: { title: 'Pick a way to play', pose: 'point', points: [
     'Swipe, or use the arrows, to flip through the five modes. Press Play on the one you like.',
-    'The Daily Draft is one puzzle a day, the same for everyone. Keep your streak going.',
+    'The Daily is one puzzle a day, the same for everyone. Keep your streak going.',
     'The menu at the top right opens Leagues, Friends, Settings and this help.',
   ] },
   home: { title: 'How this mode works', pose: 'think', points: [
@@ -25,7 +25,7 @@ export const TIPS: Record<string, Tip> = {
   ] },
   spinner: { title: 'Who picks first?', pose: 'whistle', points: [
     'Spin to set the pick order.',
-    'The order snakes: whoever picks last in one round picks first in the next, so it stays fair.',
+    'Whoever the wheel puts first picks first for every position, then second, and so on.',
   ] },
   formation: { title: 'Choose a formation', pose: 'think', points: [
     'Your formation decides which positions you draft.',
@@ -77,8 +77,8 @@ export const TIPS: Record<string, Tip> = {
   career: { title: 'Your career', pose: 'cheer', points: [
     'Three seasons with the squad you built. Win trophies to finish on top.',
   ] },
-  daily: { title: 'The Daily Draft', pose: 'think', points: [
-    'One puzzle, the same for everyone today. Pick 11, then play 3 matches for a score out of 9.',
+  daily: { title: 'The Daily', pose: 'think', points: [
+    'One puzzle, the same for everyone today, and a different game each day. Every game scores out of 9.',
     'Come back tomorrow to keep your streak alive.',
   ] },
   profile: { title: 'Your profile', pose: 'cheer', points: [
@@ -153,6 +153,8 @@ export default function Coach({ screen, paused, onTour }: Props) {
             <div className="row coach-foot">
               <button className="btn primary sm" onClick={close} autoFocus>Got it</button>
               {onTour && <button className="btn ghost sm" onClick={() => { close(); onTour() }}><Compass weight="bold" /> Show me around</button>}
+              {/* the "?" in the top bar still opens a tip any time; this only stops them popping up */}
+              <button className="linkish small coach-off" onClick={() => { setPrefs({ tips: false }); close() }}>No more tips</button>
             </div>
           </div>
           <button className="coach-x" onClick={close} aria-label="Close tip"><X weight="bold" /></button>

@@ -44,14 +44,16 @@ const STYLES: Record<string, { back?: string; front?: string; buzz?: boolean; cu
   c: { curls: true },
   a: { back: 'M24 36 C24 14 38 6 50 6 C62 6 76 14 76 36 C76 48 70 52 66 52 L34 52 C30 52 24 48 24 36 Z', curls: true },
   d: { front: CAP_SHORT, strands: true },
+  h: { front: 'M36.5 31 C35.5 19 42 15 50 15 C58 15 64.5 19 63.5 31 C59.5 26.5 55 25 50 25 C45 25 40.5 26.5 36.5 31 Z', buzz: true },
   m: { front: 'M39.5 27 C39 15 45 10 50 10 C55 10 61 15 60.5 27 C56 25 44 25 39.5 27 Z', buzz: true },
   p: { front: 'M32.5 37 C31 20 41 15.5 50 15.5 C59 15.5 69 20 67.5 37 C65 27 58 23.5 50 23.5 C42 23.5 35 27 32.5 37 Z', bun: true },
   k: { front: 'M32.5 36 C31 19 41 14.5 50 14.5 C60 14.5 69 19 67.5 36 C66 28 60 22 50 22.5 C44 22.5 38 26 32.5 36 Z' },
 }
 
 export default function Bust({ p }: { p: Player }) {
-  const look = LOOKS[p.name] ?? DEFAULT
   const h = hash(p.name)
+  // no look on file: a plain short cut, varied a little so a squad of unknowns doesn't look cloned
+  const look = LOOKS[p.name] ?? { ...DEFAULT, style: 'szsf'[h % 4], color: 'dbnd'[(h >> 3) % 4], facial: 'nnsb'[(h >> 6) % 4] }
   const skin = SKIN[look.skin - 1] ?? SKIN[1]
   const hair = HAIR[look.color] ?? HAIR.d
   const st = STYLES[look.style] ?? STYLES.s

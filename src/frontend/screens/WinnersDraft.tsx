@@ -116,6 +116,9 @@ export default function WinnersDraft({ teams: start, order, onDone }: { teams: T
                   ))}
                 </div>
                 <span className="label">Bench</span>
+                {team.picks.some((p) => !p) && (
+                  <p className="small dim wd-bench-hint">Subs only play if they come on or you move them into your XI between seasons. Fill the XI first, and save your best players for it.</p>
+                )}
                 <div className="wd-slots bench">
                   {bench[ti].map((p, i) => (
                     <button key={i} className={`wd-slot ${p ? 'full' : ''}`} disabled={!!p} onClick={() => setTurn({ ...FRESH, slot: { kind: 'bench', i } })}>
@@ -133,7 +136,7 @@ export default function WinnersDraft({ teams: start, order, onDone }: { teams: T
                   {!turn.spin && <button className="btn ghost" onClick={() => setTurn(FRESH)}>Change slot</button>}
                   <button className="btn primary lg" onClick={spin} disabled={!!turn.spin && !turn.landed}><ArrowsClockwise weight="bold" /> {turn.spin ? 'Spinning…' : 'Spin'}</button>
                 </div>
-                <p className="small dim" style={{ textAlign: 'center' }}>{wheel.length} competitions on the wheel{others.length ? `; clubs others got this round are off it` : ''}.</p>
+                <p className="small dim" style={{ textAlign: 'center' }}>{turn.spin && !turn.landed ? 'Tap the wheel to skip ahead.' : `${wheel.length} competitions on the wheel${others.length ? '; clubs others got this round are off it' : ''}.`}</p>
               </div>
             )}
 

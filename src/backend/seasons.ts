@@ -11,7 +11,11 @@ const call = async <T,>(fn: string, args?: Record<string, unknown>): Promise<T> 
 }
 
 export const createSeason = (name: string) => call<Season>('create_season', { p_name: name })
-export const joinSeason = (code: string) => call<Season>('join_season', { p_code: code })
+export const joinSeason = async (code: string) => {
+  const s = await call<Season | null>('join_season', { p_code: code })
+  if (!s?.id) throw new Error('No league with that code')
+  return s
+}
 export const addToSeason = (season: string, user: string) => call<void>('add_to_season', { p_season: season, p_user: user })
 export const leaveSeason = (season: string) => call<void>('leave_season', { p_season: season })
 export const mySeasons = () => call<Season[]>('my_seasons')

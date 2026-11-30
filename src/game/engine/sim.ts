@@ -22,6 +22,7 @@ export type MatchEvent = {
   xg?: number // how good the chance was (0-1)
   corner?: boolean // the save or block went behind
   woodwork?: boolean
+  setPiece?: 'fk' | 'pen' // a direct free kick or a penalty in open play (the match screen lines everyone up)
 }
 export type PlayerLine = { name: string; pos: Pos; fit: number; rating: number; off?: boolean }
 export type MatchResult = {
@@ -129,6 +130,14 @@ const SAVE_LINES = [(n: string, k: string) => `${k} saves from ${n}`, (n: string
 const BIG_SAVE_LINES = [(n: string, k: string) => `Big chance! ${k} denies ${n} one-on-one`, (n: string, k: string) => `What a save! ${k} keeps out ${n} from six yards`]
 const MISS_LINES = [(n: string) => `${n} fires wide`, (n: string) => `${n} blazes it over the bar`, (n: string) => `${n} drags his shot past the post`]
 const BIG_MISS_LINES = [(n: string) => `Big chance! ${n} puts it wide with the goal gaping`, (n: string) => `${n} should score, but skies it`]
+const PEN_GOAL_LINES = [(n: string) => `GOAL! PENALTY! ${n} sends the keeper the wrong way.`, (n: string) => `GOAL! PENALTY! ${n} smashes it down the middle.`]
+const PEN_SAVE_LINES = [(n: string, k: string) => `PENALTY SAVED! ${k} dives to keep out ${n}`]
+const PEN_MISS_LINES = [(n: string) => `PENALTY MISSED! ${n} drags it wide`]
+const FK_GOAL_LINES = [(n: string) => `GOAL! ${n} curls the free kick over the wall!`, (n: string) => `GOAL! What a free kick from ${n}, top corner!`]
+const FK_SAVE_LINES = [(n: string, k: string) => `Free kick: ${n} bends it over the wall, ${k} saves`]
+const FK_MISS_LINES = [(n: string) => `Free kick: ${n} hits the wall`, (n: string) => `Free kick: ${n} curls it just over`]
+// Penalties are rare (about one every 3-4 games) and go in about 3 times in 4; direct free kicks about one a game.
+const SET_PIECE = { penIfGoal: 0.07, penIfSaved: 0.006, penIfMissed: 0.002, fkIfGoal: 0.04, fkIfShot: 0.06 }
 const FLAVOUR = { foulRate: 0.095, offsideRate: 0.05, assisted: 0.78, woodwork: 0.12, blocked: 0.3, cornerAfterSave: 0.5, cornerAfterBlock: 0.6 }
 
 export function simulateMatch(teamA: Team, teamB: Team, seed = Date.now()): MatchResult {
@@ -136,7 +145,7 @@ export function simulateMatch(teamA: Team, teamB: Team, seed = Date.now()): Matc
   // Commentary, assists, fouls and offsides draw from their own stream, so adding colour never changes a result.
   const frng = makeRng((seed ^ 0x5bd1e995) >>> 0)
   // how card-happy this match is: some games are calm, some are feisty
-  const heat = 0.45 + rng() * 1.1
+  const heat = 0.6 + rng() * 0.8
   const sides: [Side, Side] = [makeSide(teamA), makeSide(teamB)]
   const labels: string[] = []
   const events: MatchEvent[] = []
@@ -209,17 +218,24 @@ export function simulateMatch(teamA: Team, teamB: Team, seed = Date.now()): Matc
         : counterish && frng() < 0.55 ? (A.t.buildUp === 'Long Ball' ? LONG_BALL_LINES : COUNTER_LINES)
         : line === 'MID' && !big && frng() < 0.5 ? LONG_RANGE_LINES
         : [plain]
+      const setPiece = frng() < SET_PIECE.penIfGoal ? 'pen' : !big && line !== 'DEF' && frng() < SET_PIECE.fkIfGoal ? 'fk' : undefined
       const mates = A.xi.filter((o) => !o.off && o !== shooter)
-      const maker = pool !== LONG_RANGE_LINES && mates.length && frng() < FLAVOUR.assisted
+      const maker = !setPiece && pool !== LONG_RANGE_LINES && mates.length && frng() < FLAVOUR.assisted
         ? weighted(frng, mates, (o) => ({ ATT: 2.5, MID: 3, DEF: 1.2, GK: 0.15 })[lineOf(o.pos)])
         : null
       if (maker) bump(maker, 0.5)
-      push(ai, 'goal', `${pick(frng, pool)(shooter.p.name)} ${score[0]}-${score[1]}`, { big, onTarget: true, player: shooter.p.name, assist: maker?.p.name, xg: q })
+      const lines = setPiece === 'pen' ? PEN_GOAL_LINES : setPiece === 'fk' ? FK_GOAL_LINES : pool
+      push(ai, 'goal', `${pick(frng, lines)(shooter.p.name)} ${score[0]}-${score[1]}`, { big, onTarget: true, player: shooter.p.name, assist: maker?.p.name, xg: setPiece === 'pen' ? 0.76 : q, setPiece })
     } else {
       const onTarget = rng() < 0.45
       if (onTarget && gk) bump(gk, big ? 0.45 : 0.2)
       const n = shooter.p.name
-      if (onTarget && gk) {
+      const pen = frng() < (onTarget ? SET_PIECE.penIfSaved : SET_PIECE.penIfMissed)
+      if (pen) {
+        push(ai, 'shot', onTarget && gk ? pick(frng, PEN_SAVE_LINES)(n, gk.p.name) : pick(frng, PEN_MISS_LINES)(n), { big: true, onTarget, player: n, xg: 0.76, setPiece: 'pen' })
+      } else if (!big && frng() < SET_PIECE.fkIfShot) {
+        push(ai, 'shot', onTarget && gk ? pick(frng, FK_SAVE_LINES)(n, gk.p.name) : pick(frng, FK_MISS_LINES)(n), { big: true, onTarget, player: n, xg: 0.06, setPiece: 'fk' })
+      } else if (onTarget && gk) {
         push(ai, 'shot', pick(frng, big ? BIG_SAVE_LINES : SAVE_LINES)(n, gk.p.name), { big, onTarget, player: n, xg: q, corner: frng() < FLAVOUR.cornerAfterSave })
       } else if (!onTarget && frng() < FLAVOUR.woodwork) {
         push(ai, 'shot', `${n} hits the ${frng() < 0.5 ? 'post' : 'crossbar'}!`, { big, onTarget, player: n, xg: q, woodwork: true })
@@ -235,13 +251,17 @@ export function simulateMatch(teamA: Team, teamB: Team, seed = Date.now()): Matc
     const s = sides[i]
     const live = s.xi.filter((o) => !o.off && o.pos !== 'GK')
     if (!live.length) return
-    const who = () => weighted(rng, live, (o) => (lineOf(o.pos) === 'ATT' ? 0.6 : 1) * (o.hotHead ? 3 : 1))
-    if (rng() < SIM.straightRedRate * (1 + s.mods.cards)) return sendOff(i, who(), 'straight red card')
+    // Fewer players on the pitch, fewer fouls: 5-a-side sees about 40% of the cards of a full game.
+    const size = (s.xi.length - 1) / 10
+    const capped = s.reds >= (s.xi.length < 11 ? SIM.maxRedsSmall : SIM.maxReds)
+    // a booked player plays it careful, so a second yellow is rare
+    const who = () => weighted(rng, live, (o) => (lineOf(o.pos) === 'ATT' ? 0.6 : 1) * (o.hotHead ? 3 : 1) * (o.yellow ? SIM.bookedCaution : 1))
+    if (rng() < SIM.straightRedRate * size * (1 + s.mods.cards)) return capped ? undefined : sendOff(i, who(), 'straight red card')
     // Chaos "Hot Head": extra red-card risk on top of the team roll (no extra rolls for normal teams)
-    for (const o of live) if (o.hotHead && rng() < (SIM.straightRedRate / 5) * 2) return sendOff(i, o, 'lost his head')
-    if (rng() < SIM.yellowRate * heat * (1 + s.mods.cards)) {
+    for (const o of live) if (o.hotHead && rng() < (SIM.straightRedRate / 5) * 2) return capped ? undefined : sendOff(i, o, 'lost his head')
+    if (rng() < SIM.yellowRate * size * heat * (1 + s.mods.cards)) {
       const o = who()
-      if (o.yellow) return sendOff(i, o, 'second yellow, he is off')
+      if (o.yellow) return capped ? undefined : sendOff(i, o, 'second yellow, he is off')
       o.yellow = true
       bump(o, -0.4)
       push(i, 'yellow', `Yellow card: ${o.p.name}`)

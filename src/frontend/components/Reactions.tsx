@@ -21,7 +21,7 @@ export default function Reactions({ store, me }: { store: OnlineStore; me: strin
   const send = (emoji: string) => {
     if (Date.now() - lastSent.current < 500) return // no spamming
     lastSent.current = Date.now()
-    store.react(emoji, me)
+    store.react(emoji)
   }
 
   return (
