@@ -4,6 +4,21 @@ export type Release = { version: string; date: string; title: string; changes: s
 
 export const RELEASES: Release[] = [
   {
+    version: '2.4', date: '2026-12-24', title: 'Review fixes',
+    changes: [
+      'Team of Winners: every club plays in the same league, and rival clubs meet in finals, so only one can lift each trophy',
+      'The menu opens on the first click',
+      'A finished game no longer shows up as "Game in progress"',
+      'Tactics open on your own team; the computer\'s tactics are locked',
+      'Online lobbies and games keep up even when the live connection drops',
+      'Clearer sign-up: its own heading, live username rules, no dead Google / Microsoft buttons, plain reset-email errors',
+      'Daily: a Try again button, and guests are told why they need an account',
+      'Small phones fit the header; the cookie banner is solid; Settings no longer covers game screens',
+      'Labels in front of player faces, two toasts at most, tips wait while a pop-up is open',
+      'Auction lots are "Lot 3", 5-a-side winners build "the best team", leagues count 365 days',
+    ],
+  },
+  {
     version: '2.3', date: '2026-11-25', title: 'Safer and fuller',
     changes: [
       'Fewer intro screens, and a "No more tips" button on Kicko\'s tips',
@@ -14,7 +29,7 @@ export const RELEASES: Release[] = [
       'Game and league codes can no longer be guessed: too many wrong tries and you wait a few minutes',
       'Leagues stay at 30 players, however people are added',
       'Online moves from other players are checked more strictly before your game uses them',
-      'More EA SPORTS FC 27 ratings in Team of Winners',
+      'More up-to-date player ratings in Team of Winners',
       '73 more legends in All-Time XI, mostly holding midfielders and cult heroes from around the world',
     ],
   },
@@ -25,7 +40,7 @@ export const RELEASES: Release[] = [
       'Free kicks show the wall, penalties clear the box, corners fill it, shootouts wait in the centre circle',
       'Cards are realistic: about 3-4 yellows a game, a red only now and then, never more than one in small-sided games',
       'Auction redone: take turns to put a player up, then bid or pass, with your max bid and a how-it-works guide on screen',
-      'Team of Winners uses EA SPORTS FC 27 ratings, and you can change your line-up between seasons',
+      'Team of Winners uses up-to-date player ratings, and you can change your line-up between seasons',
       'Faces match the real players much better, and 69 more full-backs, wing-backs and wide midfielders in All-Time XI',
       'The Steal card explains exactly what you take and what you give up',
     ],

@@ -30,7 +30,7 @@ export default function ProgressToasts() {
   return (
     <div className="toasts" aria-live="polite">
       <AnimatePresence>
-        {list.map((t, i) => (
+        {list.slice(-2).map((t, i) => ( // two at most, so they never bury the results
           <motion.div
             key={t.id}
             layout

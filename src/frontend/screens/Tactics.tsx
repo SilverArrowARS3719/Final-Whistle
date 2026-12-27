@@ -12,6 +12,7 @@ type Props = {
   sides: [number, number]
   stage: string
   onChange: (team: number, t: Tactics) => void
+  cpu?: boolean[] // computer teams: their tactics are shown but locked
   onKickOff: () => void
 }
 
@@ -30,8 +31,8 @@ const HINTS = {
   },
 }
 
-export default function TacticsScreen({ teams, sides, stage, onChange, onKickOff }: Props) {
-  const [tab, setTab] = useState(0)
+export default function TacticsScreen({ teams, sides, stage, onChange, onKickOff, cpu = [] }: Props) {
+  const [tab, setTab] = useState(cpu[sides[0]] && !cpu[sides[1]] ? 1 : 0) // open on your own team
   const ti = sides[tab]
   const team = teams[ti]
   const t = team.tactics
@@ -45,7 +46,7 @@ export default function TacticsScreen({ teams, sides, stage, onChange, onKickOff
       <div className="screen-head">
         <div className="stack" style={{ gap: 10 }}>
           <span className="label">{stage}</span>
-          <h2>{teams[sides[0]].name} v {teams[sides[1]].name}</h2>
+          <h2 className="clip-name">{teams[sides[0]].name} v {teams[sides[1]].name}</h2>
         </div>
         <div className="row">
           <Seg id="tactics-team" options={[0, 1]} value={tab} onChange={setTab} label={(i) => teams[sides[i]].name} />
@@ -54,7 +55,7 @@ export default function TacticsScreen({ teams, sides, stage, onChange, onKickOff
       </div>
 
       <AnimatePresence mode="wait">
-        <Turn seat={ti} note={`Only ${team.name} can change these tactics`}>
+        <Turn seat={ti} note={`Only ${team.name} can change these tactics`} lock={cpu[ti] ? `${team.name} is the computer: it picks its own tactics` : undefined}>
         <motion.div
           key={ti}
           className="split"
@@ -68,26 +69,26 @@ export default function TacticsScreen({ teams, sides, stage, onChange, onKickOff
             <div className="tgrid">
               <div className="field">
                 <span className="label">Build-up style</span>
-                <select value={t.buildUp} onChange={(e) => set({ buildUp: e.target.value as Tactics['buildUp'] })}>
+                <select aria-label="Build-up style" value={t.buildUp} onChange={(e) => set({ buildUp: e.target.value as Tactics['buildUp'] })}>
                   {BUILD_UPS.map((b) => <option key={b}>{b}</option>)}
                 </select>
                 <span className="hint">{HINTS.buildUp[t.buildUp]}</span>
               </div>
               <div className="field">
                 <span className="label">Defensive approach</span>
-                <select value={t.defence} onChange={(e) => set({ defence: e.target.value as Tactics['defence'] })}>
+                <select aria-label="Defensive approach" value={t.defence} onChange={(e) => set({ defence: e.target.value as Tactics['defence'] })}>
                   {DEF_APPROACHES.map((b) => <option key={b}>{b}</option>)}
                 </select>
                 <span className="hint">{HINTS.defence[t.defence]}</span>
               </div>
               <label className="field">
                 <span className="label">Width <b className="num" style={{ color: 'var(--chalk)' }}>{t.width}</b></span>
-                <input type="range" min={1} max={10} value={t.width} onChange={(e) => set({ width: Number(e.target.value) })} />
+                <input type="range" aria-label="Width" min={1} max={10} value={t.width} onChange={(e) => set({ width: Number(e.target.value) })} />
                 <span className="hint">Wide creates more chances, but they are harder and the middle opens up.</span>
               </label>
               <label className="field">
                 <span className="label">Line height <b className="num" style={{ color: 'var(--chalk)' }}>{t.line}</b></span>
-                <input type="range" min={1} max={10} value={t.line} onChange={(e) => set({ line: Number(e.target.value) })} />
+                <input type="range" aria-label="Line height" min={1} max={10} value={t.line} onChange={(e) => set({ line: Number(e.target.value) })} />
                 <span className="hint">High squeezes slow build-up. Counter and Long Ball can get in behind it.</span>
               </label>
             </div>

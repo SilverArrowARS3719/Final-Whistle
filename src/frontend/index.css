@@ -303,6 +303,9 @@ input[type='range'] { padding: 0; accent-color: var(--accent); background: none;
 .pcard .meta { font-size: 0.72rem; color: var(--dim); margin-top: 6px; display: flex; justify-content: space-between; gap: 6px; }
 .pcard .bust { position: absolute; left: 18%; top: 8%; width: 86%; transform: translateZ(36px); filter: drop-shadow(0 12px 14px rgb(0 0 0 / 0.55)); pointer-events: none; }
 .pcard .nm { text-shadow: 0 2px 8px rgb(0 0 0 / 0.9); }
+/* rating and position sit in front of the face, on a chip, so they stay readable */
+.pcard .ovr, .pcard .pos { position: relative; z-index: 2; transform: translateZ(44px); text-shadow: 0 2px 6px rgb(0 0 0 / 0.9); }
+.pcard .pos { width: max-content; padding: 1px 6px; border-radius: 6px; background: rgb(var(--ink-rgb) / 0.78); color: var(--chalk); }
 .pcard .shine { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light; }
 
 /* ---------- 3D pitch ---------- */
@@ -766,7 +769,9 @@ input[type='range'] { padding: 0; accent-color: var(--accent); background: none;
 .backdrop-shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgb(var(--ink-rgb) / 0.92) 0%, rgb(var(--ink-rgb) / 0.55) 45%, rgb(var(--ink-rgb) / 0.2) 75%), linear-gradient(0deg, rgb(var(--ink-rgb) / 0.85), transparent 35%); }
 .slider { position: relative; min-height: calc(100dvh - 90px); display: grid; grid-template-columns: 40px minmax(0, 1.15fr) auto; align-items: center; gap: clamp(24px, 4vw, 72px); padding-bottom: 96px; }
 .rail { display: grid; gap: 14px; justify-items: center; }
-.rail button { position: relative; width: 4px; height: 34px; border: 0; border-radius: 999px; background: rgb(255 255 255 / 0.25); cursor: pointer; overflow: hidden; padding: 0; }
+.rail button { position: relative; width: 4px; height: 34px; border: 0; border-radius: 999px; background: rgb(255 255 255 / 0.25); cursor: pointer; overflow: visible; padding: 0; }
+.rail button::before { content: ''; position: absolute; inset: -6px -12px; } /* a finger-sized target around the thin line */
+.rail .fill { border-radius: 999px; }
 .rail button.on { background: rgb(255 255 255 / 0.35); }
 .rail .fill { position: absolute; inset: 0; background: var(--accent); transform-origin: top; }
 .rail-num { font-size: 0.75rem; color: var(--dim); writing-mode: vertical-rl; margin-top: 6px; }
@@ -1672,7 +1677,7 @@ p { line-height: 1.65; }
 /* ---------- consent and legal ---------- */
 .cookie-banner { position: fixed; left: 50%; bottom: 16px; translate: -50% 0; z-index: 95; width: min(760px, calc(100vw - 24px));
   display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; padding: 16px 18px; border-radius: 20px;
-  background: rgb(var(--ink-rgb) / 0.94); color: var(--chalk); border: 1px solid rgb(255 255 255 / 0.16);
+  background: var(--ink-2); color: var(--chalk); border: 1px solid rgb(255 255 255 / 0.16); /* solid: nothing shows through */
   backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 20px 50px -14px rgb(0 0 0 / 0.75); }
 .cookie-ico { font-size: 1.8rem; color: var(--amber); }
 .cookie-copy { display: grid; gap: 4px; font-size: 0.86rem; color: var(--dim); }
@@ -2241,4 +2246,16 @@ button, a, select, input, label { touch-action: manipulation; } /* no double-tap
 .wd-bench-hint { margin: -4px 0 2px; }
 /* phones: the floating Settings button covered tabs and buttons at the bottom of game screens. Off the home page it
    hides; Settings is still in the menu at the top right. */
-@media (max-width: 720px) { body:not(:has(.shell.is-hero)) .lab-fab { display: none; } }
+/* only on the home page: elsewhere it covered game screens, and Settings is in the menu at the top right */
+body:not(:has(.shell.is-hero)) .lab-fab { display: none; }
+
+/* small phones (iPhone SE): the F mark alone stands for the name, and Menu shrinks to its icon, so Log in fits */
+@media (max-width: 380px) {
+  .topbar .wordmark { font-size: 0; gap: 0; }
+  .topbar .wordmark .logo-mark { height: 30px; margin: 0; }
+  .acct-guest { display: none; }
+}
+/* Kicko's tips wait while a pop-up is open */
+body:has(.del-scrim, .share-modal, .lab-scrim) .coach { display: none; }
+/* long names: one line with "…" instead of breaking big headings */
+.clip-name, .handover-name, .tname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; min-width: 0; }

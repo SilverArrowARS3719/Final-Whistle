@@ -78,6 +78,7 @@ function PuzzleDay({ kind, online, account, history, save, finish }: {
   const rec = history[key]
   const [view, setView] = useState<View | null>(() => (online ? null : localView(kind, key, rec?.moves ?? [])))
   const [error, setError] = useState('')
+  const [tries, setTries] = useState(0) // "Try again" reloads
   const [started, setStarted] = useState(!!rec?.moves?.length)
   useEffect(() => {
     if (!online) return
@@ -90,7 +91,7 @@ function PuzzleDay({ kind, online, account, history, save, finish }: {
       if (v.over && !loadDaily()[key]?.result) save({ picks: [], kind: v.kind, moves: v.moves, result: { points: v.points } })
     }).catch((e) => live && setError((e as Error).message))
     return () => { live = false }
-  }, [online, key]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [online, key, tries]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const move = async (m: number[]): Promise<View | null> => {
     if (!view) return null
@@ -105,7 +106,17 @@ function PuzzleDay({ kind, online, account, history, save, finish }: {
     } catch (e) { setError((e as Error).message); return null }
   }
 
-  if (!view) return <div className="daily">{error ? <p className="small" role="alert" style={{ color: 'var(--hot)' }}>{error}</p> : <SkeletonRows rows={4} label="Loading today's Daily" />}</div>
+  if (!view) return (
+    <div className="daily">
+      {error ? (
+        <div className="panel pad stack" role="alert">
+          <h3>Today's Daily didn't load</h3>
+          <p className="small dim">{error} If it keeps happening, the puzzle server may be down for a moment.</p>
+          <div><button className="btn primary" onClick={() => { setError(''); setTries((n) => n + 1) }}>Try again</button></div>
+        </div>
+      ) : <SkeletonRows rows={4} label="Loading today's Daily" />}
+    </div>
+  )
   const Game = GAME[view.kind]
   const where = online ? 'same puzzle for everyone today' : 'a practice puzzle: log in for the shared one and the table'
   if (!started && !view.over)

@@ -33,7 +33,8 @@ export default function AccountMenu({ me, handle, level, invites, onProfile, onL
   const hoverable = typeof matchMedia !== 'undefined' && matchMedia('(hover: hover)').matches
 
   // a short grace period so the pointer can travel from the chip down into the menu
-  const enter = () => { clearTimeout(closing.current); if (hoverable) setOpen(true) }
+  const hovered = useRef(0) // when hovering opened it, so the click that follows doesn't close it again
+  const enter = () => { clearTimeout(closing.current); if (hoverable && !open) { hovered.current = Date.now(); setOpen(true) } }
   const leave = () => { if (hoverable) closing.current = window.setTimeout(() => setOpen(false), 220) }
   useEffect(() => () => clearTimeout(closing.current), [])
 
@@ -67,7 +68,7 @@ export default function AccountMenu({ me, handle, level, invites, onProfile, onL
   return (
     <div className="acct" ref={wrap} onPointerEnter={enter} onPointerLeave={leave}>
       <button className={`acct-trigger ${me ? '' : 'guest'} ${compact ? 'compact' : ''}`} aria-haspopup="menu" aria-expanded={open}
-        onClick={() => setOpen((o) => !o)} aria-label={me ? `Your account, ${me}` : 'Menu'}>
+        onClick={() => setOpen((o) => (o && Date.now() - hovered.current < 600 ? true : !o))} aria-label={me ? `Your account, ${me}` : 'Menu'}>
         {me ? <span className="avatar" aria-hidden>{me[0]?.toUpperCase()}</span> : <List weight="bold" />}
         {!compact && (me
           ? <span className="me-copy"><b>{handle ? `@${me}` : me}</b><span>Level {level.level} · {level.title}</span></span>

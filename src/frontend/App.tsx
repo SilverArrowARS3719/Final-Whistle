@@ -162,7 +162,7 @@ export default function App({ account, invites, onFriends, onLeagues, onOwner, o
     setScreen('done')
   }
 
-  const setTactics = (ti: number, t: Tactics) => (online && ti !== seat.mySeat) ? undefined : setTeams(teams.map((x, i) => (i === ti ? { ...x, tactics: t } : x)))
+  const setTactics = (ti: number, t: Tactics) => ((online && ti !== seat.mySeat) || cpu[ti]) ? undefined : setTeams(teams.map((x, i) => (i === ti ? { ...x, tactics: t } : x)))
 
   const match: MatchResult | null = useMemo(() => {
     const f = fixtures[current]
@@ -174,6 +174,8 @@ export default function App({ account, invites, onFriends, onLeagues, onOwner, o
   }
   // signed in: skip the offline name screen
   useEffect(() => { if (account && (screen === 'login' || wanted)) afterLogin() }, [account, screen]) // eslint-disable-line react-hooks/exhaustive-deps
+  // opening on the login card with nothing to log in for (e.g. just logged out): go to the home page instead
+  useEffect(() => { if (!account && screen === 'login' && !wanted) setScreen('modes') }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // online: the host records the champion once, for the friends leaderboard
   const champ = champion(n, fixtures)
   useEffect(() => {
@@ -242,7 +244,9 @@ export default function App({ account, invites, onFriends, onLeagues, onOwner, o
   const IN_GAME: Screen[] = ['spinner', 'formation', 'size', 'draft', 'handover', 'modedraft', 'done', 'tournament', 'tactics', 'match', 'career']
   const goHome = () => {
     if (online) return onLeaveOnline!(false) // leave the shared game for this device only; friends carry on
-    if (IN_GAME.includes(screen)) setResume(screen === 'match' ? 'tactics' : screen)
+    // a finished game (its result counted) is over: nothing to resume
+    const finished = (() => { try { return localStorage.getItem(RECORDED) === String(gameId) } catch { return false } })()
+    if (IN_GAME.includes(screen) && !finished) setResume(screen === 'match' ? 'tactics' : screen)
     setScreen('modes')
   }
   const afterLogin = () => {
@@ -275,7 +279,7 @@ export default function App({ account, invites, onFriends, onLeagues, onOwner, o
   const kicker = MODE_NAMES[mode]
 
   const views: Record<Screen, () => ReactNode> = {
-    login: () => <Login onDone={(p) => { setProfile(p); afterLogin() }} onAccount={afterLogin} onBack={() => { setWanted(null); setScreen('modes') }} />,
+    login: () => <Login onDone={(p) => { setProfile(p); afterLogin() }} onAccount={afterLogin} onBack={() => { setWanted(null); setScreen('modes') }} lead={wanted === 'daily' ? 'Create a free account to play the Daily: one puzzle a day, the same for everyone, and a streak to keep.' : undefined} />,
     modes: () => <Landing onPlay={(m) => startMode(m)} onDaily={() => (me ? setScreen('daily') : (setWanted('daily'), setScreen('login')))} resume={resume ? { mode, onResume: () => { setScreen(resume); setResume(null) } } : undefined} />,
     daily: () => <Daily account={account} />,
     profile: () => <ProfileScreen name={me ?? 'Manager'} onInsights={() => setScreen('insights')} signedIn={!!account} onDeleted={() => location.reload()} />,
@@ -365,6 +369,7 @@ export default function App({ account, invites, onFriends, onLeagues, onOwner, o
         sides={[fixtures[current].a, fixtures[current].b]}
         stage={fixtures[current].stage}
         onChange={setTactics}
+        cpu={cpu}
         onKickOff={kickOff}
       />
     ),

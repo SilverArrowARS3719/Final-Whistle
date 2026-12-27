@@ -6,8 +6,8 @@ const league = (daysAgo: number): Season => ({ id: 'x', code: 'ABC123', name: 'S
 describe('league seasons', () => {
   it('a new league is in season 1 with about a year to go', () => {
     expect(currentSeason(league(0))).toBe(1)
-    expect(daysLeft(league(0))).toBeGreaterThanOrEqual(365)
-    expect(daysLeft(league(300))).toBe(66)
+    expect(daysLeft(league(0))).toBe(365) // not 366: a year from today is 365 days
+    expect(daysLeft(league(300))).toBe(65)
   })
   it('rolls into season 2 after a year, and keeps counting', () => {
     expect(currentSeason(league(366))).toBe(2)

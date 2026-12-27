@@ -77,10 +77,6 @@ export async function signUp(email: string, password: string, birthYear?: number
 export async function signIn(email: string, password: string, captcha?: string) {
   fail((await supabase!.auth.signInWithPassword({ email, password, options: { captchaToken: captcha } })).error)
 }
-export type Provider = 'google' | 'azure' // azure = Microsoft accounts in Supabase
-export async function signInWith(provider: Provider) {
-  fail((await supabase!.auth.signInWithOAuth({ provider, options: { redirectTo: window.location.origin } })).error)
-}
 /** Emails a link to set a new password. Says the same whether or not the email has an account. */
 export async function sendReset(email: string, captcha?: string) {
   fail((await supabase!.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname, captchaToken: captcha })).error)

@@ -25,6 +25,8 @@ export function friendly(e: Raw, taken = 'That already exists.'): string {
   if (code === 'invalid_credentials' || code === 'user_not_found') return SAFE.login
   if (code === 'mfa_verification_failed' || code === 'mfa_challenge_expired' || /totp|mfa/i.test(code)) return SAFE.code
   if (code === 'email_not_confirmed') return 'Confirm your email first (check your inbox), then log in.'
+  if (code === 'email_address_invalid') return "We couldn't send to that address. Check it's typed right."
+  if (code === 'email_address_not_authorized') return "Reset emails aren't switched on yet. Use Send feedback to ask the team for help."
   if (code === 'weak_password') return 'Pick a stronger password: it needs to tick every rule.'
   // signing up with an email that already has an account: don't confirm that it does
   if (code === 'user_already_exists' || code === 'email_exists') return "Couldn't create that account. If you already have one, log in instead."

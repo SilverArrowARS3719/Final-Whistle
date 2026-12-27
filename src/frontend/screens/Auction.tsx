@@ -272,7 +272,7 @@ export default function Auction({ teams: start, order, kind, onDone }: Props) {
       <div className="split">
         <Turn seat={turn}>
           <div className="chaos-stage bid-stage" style={{ minHeight: 0 }}>
-            <span className="dim">Player {lots}{blind ? ' · Blind auction' : ''} · nominated by {teams[nom ?? 0].name}</span>
+            <span className="dim">Lot {lots}{blind ? ' · Blind auction' : ''} · put up by {teams[nom ?? 0].name}</span>
             <div style={{ margin: '50px 0 40px' }}>{card}</div>
             <div className="price">
               <span className="dim">Top bid</span>

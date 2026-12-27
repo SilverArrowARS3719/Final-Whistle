@@ -34,6 +34,12 @@ export default function ShareResult({ card, label = 'Share result' }: { card: Re
     try { await navigator.share({ files: [file!], text: cardText(card) }) } catch { /* closed the share sheet */ }
   }
   const close = () => { setUrl(null); setFile(null) }
+  useEffect(() => {
+    if (!url) return
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
+    addEventListener('keydown', esc)
+    return () => removeEventListener('keydown', esc)
+  }, [url])
 
   return (
     <>

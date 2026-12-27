@@ -29,7 +29,7 @@ export default function Tournament({ teams, fixtures, kicker, onNext, onReset, o
           <Trophy size={120} weight="fill" color="var(--accent)" />
         </motion.div>
         <motion.h2 initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6, duration: 0.8 }}>
-          {name(champ)} built<br />the best XI.
+          {name(champ)} built<br />the best {teams[champ].picks.length === 11 ? 'XI' : 'team'}.
         </motion.h2>
         <Results n={n} fixtures={fixtures} name={name} final={final} />
         <div className="row champ-actions">
@@ -130,6 +130,6 @@ function tournamentCard(teams: Team[], fixtures: Fixture[], champ: number, kicke
       : standings(teams.length, fixtures).map((r, i) => ({ name: name(r.team), value: `${r.pts} pts`, win: i === 0 })),
     note: final?.pens ? `Won ${Math.max(...final.pens)}-${Math.min(...final.pens)} on penalties` : undefined,
     lists: [{ title: 'Every result', items: fixtures.map(line) }],
-    star: `${name(champ)} built the best XI`,
+    star: `${name(champ)} built the best ${teams[champ].picks.length === 11 ? 'XI' : 'team'}`,
   }
 }

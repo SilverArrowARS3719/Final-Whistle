@@ -80,11 +80,18 @@ export default function Root() {
   // lobby updates: players joining/leaving, the host starting, the host cancelling
   useEffect(() => {
     if (!lobby) return
-    return watchGame(lobby.id, async (g) => {
-      if (!g) { setLobby(null); setView('app'); saved.set(null); setPending(null); setNotice('The host cancelled that game.'); return }
-      if (g.status === 'playing') enter((await fetchGame(g.id)) ?? g)
-      else setLobby(g)
-    })
+    let gone = false
+    const update = async (g: GameRow | null) => {
+      if (gone) return
+      if (!g) { gone = true; setLobby(null); setView('app'); saved.set(null); setPending(null); setNotice('The host cancelled that game.'); return }
+      if (g.status === 'playing') { gone = true; enter((await fetchGame(g.id)) ?? g) }
+      else setLobby((cur) => (JSON.stringify(cur?.players) === JSON.stringify(g.players) ? cur : g))
+    }
+    const stop = watchGame(lobby.id, update)
+    // and a check every few seconds, in case the live channel drops (school Wi-Fi, a phone going to sleep)
+    const id = lobby.id
+    const poll = setInterval(() => { fetchGame(id).then((g) => g && update(g)).catch(() => {}) }, 4000) // null = couldn't read it: wait for the next try
+    return () => { gone = true; stop(); clearInterval(poll) }
   }, [lobby?.id, enter]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const playOnline = async (mode: string) => {
@@ -210,7 +217,7 @@ export default function Root() {
           onPlayOnline={account ? playOnline : undefined}
           onLeaveOnline={online ? leaveOnline : undefined}
           onRecordResult={online && info.isHost ? (seat) => recordResult(online.game, seat) : undefined}
-          onSignOut={account ? () => { leaveOnline(true); signOut() } : undefined}
+          onSignOut={account ? () => { leaveOnline(true); signOut().then(() => setNotice("You're logged out. You can keep playing as a guest.")) } : undefined}
         />
         {!online && pending && account && (
           <button className="btn primary online-pill" onClick={async () => { const g = await fetchGame(pending); if (g && g.status !== 'finished') open(g); else { saved.set(null); setPending(null) } }}>

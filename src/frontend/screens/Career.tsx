@@ -4,7 +4,7 @@ import { ArrowClockwise, ArrowLeft, ArrowRight, ArrowsLeftRight, Play, Trophy } 
 import Seg from '../components/Seg'
 import { Confetti } from '../components/Atmosphere'
 import ShareResult from '../components/ShareResult'
-import { careerWinner, opponentTeam, simulateSeason, TROPHIES, TROPHY_NAME, trophiesOf, type SeasonResult, type Tie, type Trophy as TrophyId } from '../../game/engine/career'
+import { careerWinner, opponentTeam, simulateCareers, TROPHIES, TROPHY_NAME, trophiesOf, type SeasonResult, type Tie, type Trophy as TrophyId } from '../../game/engine/career'
 import { CAREER } from '../../game/engine/config'
 import { slotsOf, type Team } from '../../game/engine/draft'
 import { effectiveOvr } from '../../game/engine/position'
@@ -32,11 +32,8 @@ export default function Career({ teams, onLineup, kicker, onChampion, onRematch,
   const [used, setUsed] = usePersist<Team[][]>('career:used', [])
   const [editing, setEditing] = useState<number | null>(null)
   const o = useOnline()
-  const careers = useMemo(() => teams.map((t, i) => {
-    const out: SeasonResult[] = []
-    for (let s = 1; s <= CAREER.seasons; s++) out.push(simulateSeason(used[s - 1]?.[i] ?? t, s, out.at(-1) ?? null, seed + i * 104_729 + s * 7919))
-    return out
-  }), [teams, used, seed])
+  // everyone's clubs in the same league and cups, so only one can win each trophy
+  const careers = useMemo(() => simulateCareers((s, i) => used[s - 1]?.[i] ?? teams[i], teams.length, seed), [teams, used, seed])
   const shown = careers.map((c) => c.slice(0, played))
   const verdict = played ? careerWinner(shown, played) : null
 

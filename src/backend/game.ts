@@ -66,6 +66,8 @@ export class OnlineStore implements Store {
   private reactions = new Set<(r: Reaction) => void>()
   private queue: Op[] = []
   private channel: RealtimeChannel
+  private live = false // the live channel is connected
+  private poll = 0
   readonly gameId: string
 
   constructor(game: GameRow, isHost: boolean) {
@@ -78,9 +80,12 @@ export class OnlineStore implements Store {
       .on('broadcast', { event: 'ops' }, ({ payload }) => this.apply(payload.ops as Op[], true))
       .on('broadcast', { event: 'react' }, ({ payload }) => this.reactions.forEach((f) => f(payload as Reaction)))
       .subscribe((status) => {
+        this.live = status === 'SUBSCRIBED'
         // after a reconnect, pull the saved state in case we missed broadcasts
-        if (status === 'SUBSCRIBED') this.resync()
+        if (this.live) this.resync()
       })
+    // without the live channel, fetch the saved game every few seconds so nobody is left waiting
+    this.poll = window.setInterval(() => { if (!this.live) this.resync() }, 4000)
   }
 
   // a cleared key is stored as null (the server can only set paths), which reads as "never set"
@@ -118,6 +123,7 @@ export class OnlineStore implements Store {
   }
 
   destroy() {
+    clearInterval(this.poll)
     supabase!.removeChannel(this.channel)
   }
 

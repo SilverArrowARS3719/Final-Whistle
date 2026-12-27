@@ -33,4 +33,4 @@ export const leagueHonours = (league: string) => call<Honour[]>('league_honours'
 const YEAR = 365.25 * 86_400_000
 export const currentSeason = (l: Season) => Math.max(1, Math.floor((Date.now() - new Date(l.starts_at).getTime()) / YEAR) + 1)
 export const seasonEnds = (l: Season, index = currentSeason(l)) => new Date(new Date(l.starts_at).getTime() + index * YEAR)
-export const daysLeft = (l: Season) => Math.ceil((seasonEnds(l).getTime() - Date.now()) / 86_400_000)
+export const daysLeft = (l: Season) => Math.max(0, Math.floor((seasonEnds(l).getTime() - Date.now()) / 86_400_000)) // whole days; a year from now is 365

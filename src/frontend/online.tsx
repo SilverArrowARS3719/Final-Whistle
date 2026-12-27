@@ -17,12 +17,13 @@ export function useIsHost() {
 }
 
 /** Another player's turn: show the same screen live, but not clickable. */
-export function Turn({ seat, children, note }: { seat: number; children: ReactNode; note?: string }) {
+// lock: shown read-only with this note whoever is playing (e.g. the computer's own tactics)
+export function Turn({ seat, children, note, lock }: { seat: number; children: ReactNode; note?: string; lock?: string }) {
   const o = useOnline()
-  if (!o.online || o.mySeat === seat) return <>{children}</>
+  if (!lock && (!o.online || o.mySeat === seat)) return <>{children}</>
   return (
     <div className="spectate">
-      <div className="spectate-banner"><HourglassMedium weight="fill" /> {note ?? <>Waiting for <b>{o.names[seat]}</b>…</>}</div>
+      <div className="spectate-banner"><HourglassMedium weight="fill" /> {lock ?? note ?? <>Waiting for <b>{o.names[seat]}</b>…</>}</div>
       <div inert>{children}</div>
     </div>
   )

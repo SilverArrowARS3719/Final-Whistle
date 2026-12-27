@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { COMPETITIONS, TEAMS, WINNER_PLAYERS, squadOf } from '../data/winners'
 import { FORMATIONS } from '../data/formations'
-import { careerWinner, hasSet, simulateCareer, simulateSeason, strength, trophiesOf } from './career'
+import { careerWinner, hasSet, simulateCareer, simulateCareers, simulateSeason, strength, TROPHIES, trophiesOf } from './career'
 import { CAREER } from './config'
 import { drafterAt, newTeam } from './draft'
 import { makeRng } from './rng'
@@ -100,6 +100,18 @@ describe('team of winners career', () => {
     expect(r.ucl).toBeLessThan(0.3)
     expect(r.set).toBeGreaterThan(0.02)
     expect(r.set).toBeLessThan(0.12)
+  })
+  it('rival clubs share one league and never win the same trophy in the same season', () => {
+    for (let d = 0; d < 40; d++) {
+      const teams = botDraft(d % 2 ? 2 : 3, 500 + d)
+      const careers = simulateCareers((_, i) => teams[i], teams.length, d * 17 + 3)
+      for (let s = 0; s < 3; s++) {
+        const names = careers.map((c) => c[s].table.map((r) => r.name).join())
+        expect(new Set(names).size).toBe(1) // the same table for everyone
+        expect(careers[0][s].table).toHaveLength(20)
+        for (const t of TROPHIES) expect(careers.filter((c) => c[s].trophies.includes(t)).length).toBeLessThanOrEqual(1)
+      }
+    }
   })
   it('win rule: full set beats more trophies; otherwise most trophies', () => {
     const fake = (trophies: string[][], pts = 80) => trophies.map((t, i) => ({ season: i + 1, trophies: t, table: [{ name: 'x', you: true, pts }] })) as never

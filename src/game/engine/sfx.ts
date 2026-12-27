@@ -14,6 +14,8 @@ let settings = loadSound()
 let ctx: AudioContext | null = null
 let fxBus: GainNode, musicBus: GainNode, noise: AudioBuffer
 function audio() {
+  // browsers refuse sound before the first tap (and warn each time): skip it until then; callers catch this
+  if (!ctx && typeof navigator !== 'undefined' && navigator.userActivation && !navigator.userActivation.hasBeenActive) throw new Error('no tap yet')
   if (!ctx) {
     ctx = new AudioContext()
     fxBus = ctx.createGain()

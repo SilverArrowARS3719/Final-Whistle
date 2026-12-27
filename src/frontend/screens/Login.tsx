@@ -11,7 +11,7 @@ import { APP_NAME, LEGAL } from '../../game/engine/config'
 import { openLegal } from './Legal'
 import { passes } from '../../game/engine/password'
 import { sfx } from '../../game/engine/sfx'
-import { claimUsername, CODE_RULE, redeemRecoveryCode, sendReset, setNewPassword, signIn, signOut, signUp, twoStepFactor, verifyCode, type Account, type Provider } from '../../backend/auth'
+import { claimUsername, CODE_RULE, RESERVED, redeemRecoveryCode, sendReset, setNewPassword, signIn, signOut, signUp, twoStepFactor, verifyCode, type Account } from '../../backend/auth'
 import { clearMisses, lockedFor, recordMiss, waitWords } from '../../backend/attempts'
 import { onlineReady, remembered, setRemember } from '../../backend/supabase'
 
@@ -42,6 +42,12 @@ export function saveProfile(p: Profile | null) {
 }
 
 const ease = [0.16, 1, 0.3, 1] as const
+// which username rule fails, in words ('' = fine)
+const nameProblem = (n: string) =>
+  n.length < 3 ? 'At least 3 characters.'
+  : n.length > 18 ? `18 characters at most (that's ${n.length}).`
+  : !/^[A-Za-z0-9_]+$/.test(n) ? 'Only letters, numbers and _ (no spaces or symbols).'
+  : RESERVED.test(n) ? 'That name is kept for the team. Pick another.' : ''
 const MIN_ONLINE_AGE = LEGAL.minAge // accounts with friends and online play; offline play has no age limit
 const NOT_ON = "Online sign-in isn't switched on yet. Tap Play offline below; your progress on this device is kept."
 
@@ -56,22 +62,9 @@ type Props = {
   onBack?: () => void // back to the mode slideshow
   twoStep?: boolean // password was right; the 6-digit code from their authenticator app comes next
   onNewPassword?: () => void // came in through a reset link: set a new password, then this
+  lead?: string // why they're being asked to log in (e.g. to play the Daily)
 }
 
-const GoogleMark = () => (
-  <svg viewBox="0 0 24 24" aria-hidden width="20" height="20">
-    <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z" />
-    <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24z" />
-    <path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6H1.3a12 12 0 0 0 0 10.8z" />
-    <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z" />
-  </svg>
-)
-const MicrosoftMark = () => (
-  <svg viewBox="0 0 24 24" aria-hidden width="19" height="19">
-    <rect x="1" y="1" width="10.5" height="10.5" fill="#F25022" /><rect x="12.5" y="1" width="10.5" height="10.5" fill="#7FBA00" />
-    <rect x="1" y="12.5" width="10.5" height="10.5" fill="#00A4EF" /><rect x="12.5" y="12.5" width="10.5" height="10.5" fill="#FFB900" />
-  </svg>
-)
 
 // The card flies in from deep in the sky; everything inside follows a beat later.
 const fly = {
@@ -86,7 +79,7 @@ const swap = {
   shown: { opacity: 1, x: 0, filter: 'blur(0px)', transition: { duration: 0.45, ease, staggerChildren: 0.05 } },
 }
 
-export default function Login({ onDone, pickUsernameFor, onAccount, onBack, twoStep, onNewPassword }: Props) {
+export default function Login({ onDone, pickUsernameFor, onAccount, onBack, twoStep, onNewPassword, lead }: Props) {
   const reduce = useReducedMotionConfig()
   const thisYear = new Date().getFullYear()
   const saved = loadProfile()
@@ -105,7 +98,7 @@ export default function Login({ onDone, pickUsernameFor, onAccount, onBack, twoS
   const [checks, setChecks] = useState(0) // a token works once: after each try the check starts again
   const human = () => !CAPTCHA_KEY || !!captcha
   const spend = () => { setCaptcha(null); setChecks((n) => n + 1) }
-  const [birthYear, setBirthYear] = useState(saved?.birthYear ?? thisYear - 16)
+  const [birthYear, setBirthYear] = useState(saved?.birthYear ?? 2000)
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -133,17 +126,14 @@ export default function Login({ onDone, pickUsernameFor, onAccount, onBack, twoS
   const switchTo = (m: Mode) => { setMode(m); setStep(m === 'offline' ? 'age' : 'details'); setError(''); setNote(''); setRevealed(false) }
   const tooYoung = () => thisYear - birthYear < MIN_ONLINE_AGE
 
-  // not switched on yet (Supabase only allows email), so say so instead of sending them to a dead end
-  const social = (p: Provider) => {
-    sfx.kick()
-    setError('')
-    setNote(`${p === 'google' ? 'Google' : 'Microsoft'} login is coming soon. For now, use your email and a password.`)
-  }
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     sfx.kick()
-    if (pickUsernameFor) return run(async () => onAccount(await claimUsername(pickUsernameFor, name.trim())))
+    if (pickUsernameFor) {
+      if (nameProblem(name.trim())) return setError(nameProblem(name.trim()))
+      return run(async () => onAccount(await claimUsername(pickUsernameFor, name.trim())))
+    }
     if (onNewPassword) {
       if (!passes(password)) return setError('Your new password needs to tick every rule. Or tap "Suggest a strong one".')
       return run(async () => { await setNewPassword(password); clearMisses(); onNewPassword() })
@@ -172,6 +162,7 @@ export default function Login({ onDone, pickUsernameFor, onAccount, onBack, twoS
     }
     if (step === 'details') {
       if (!onlineReady) return setError(NOT_ON)
+      if (!email.trim()) return setError('Enter your email.')
       if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError("That email doesn't look right.")
       if (!human()) return setError("Tick the box to show you're not a robot.")
       if (mode === 'forgot')
@@ -229,7 +220,8 @@ export default function Login({ onDone, pickUsernameFor, onAccount, onBack, twoS
           <Kicko pose={pose} size={104} />
         </motion.div>
 
-        <motion.h1 variants={rise} className="login-title">{twoStep ? 'Two-step login' : onNewPassword ? 'New password' : pickUsernameFor ? 'Pick a username' : mode === 'forgot' ? 'Forgot password' : APP_NAME}</motion.h1>
+        <motion.h1 variants={rise} className="login-title">{twoStep ? 'Two-step login' : onNewPassword ? 'New password' : pickUsernameFor ? 'Pick a username' : mode === 'forgot' ? 'Forgot password' : mode === 'create' && step === 'details' ? 'Create account' : mode === 'login' ? 'Log in' : APP_NAME}</motion.h1>
+        {lead && !twoStep && !pickUsernameFor && !onNewPassword && <motion.p variants={rise} className="login-lead">{lead}</motion.p>}
 
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div key={twoStep ? 'code' : onNewPassword ? 'new' : pickUsernameFor ? 'u' : `${mode}-${step}`} className="login-fields"
@@ -257,7 +249,12 @@ export default function Login({ onDone, pickUsernameFor, onAccount, onBack, twoS
                 {field('Email', <input type="email" value={email} onChange={(e) => { setEmail(e.target.value); setError(''); setNote('') }} onFocus={() => setFocus('text')} onBlur={() => setFocus(null)} placeholder="Email" autoComplete="email" autoFocus />)}
               </>
             ) : pickUsernameFor ? (
-              field('Username', <input value={name} onChange={(e) => { setName(e.target.value); setError('') }} onFocus={() => setFocus('text')} onBlur={() => setFocus(null)} maxLength={18} placeholder="Username, e.g. ravi_10" autoFocus autoComplete="username" />)
+              <>
+                {field('Username', <input value={name} onChange={(e) => { setName(e.target.value); setError('') }} onFocus={() => setFocus('text')} onBlur={() => setFocus(null)} placeholder="Username, e.g. ravi_10" autoFocus autoComplete="username" aria-describedby="name-rule" />)}
+                <motion.p variants={rise} id="name-rule" className="small" style={{ margin: 0, color: name && nameProblem(name.trim()) ? 'var(--hot)' : 'var(--dim)' }}>
+                  {name && nameProblem(name.trim()) ? nameProblem(name.trim()) : '3 to 18 letters, numbers or _. Other players see it.'}
+                </motion.p>
+              </>
             ) : step === 'details' ? (
               <>
                 {field('Email', <input type="email" value={email} onChange={(e) => { setEmail(e.target.value); setError('') }} onFocus={() => setFocus('text')} onBlur={() => setFocus(null)} placeholder="Email" autoComplete="email" />)}
@@ -304,15 +301,6 @@ export default function Login({ onDone, pickUsernameFor, onAccount, onBack, twoS
           {cta}<ArrowRight weight="bold" />
         </motion.button>
 
-        {!pickUsernameFor && !twoStep && !onNewPassword && mode !== 'forgot' && step === 'details' && (
-          <motion.div variants={rise} initial="hidden" animate="shown" className="login-social">
-            <div className="divider"><span>or log in with</span></div>
-            <div className="social-row">
-              <button type="button" className="social-ico" onClick={() => social('google')}><GoogleMark /><span>Google</span></button>
-              <button type="button" className="social-ico" onClick={() => social('azure')}><MicrosoftMark /><span>Microsoft</span></button>
-            </div>
-          </motion.div>
-        )}
 
         {twoStep && (
           <motion.p variants={rise} initial="hidden" animate="shown" className="login-alt small">

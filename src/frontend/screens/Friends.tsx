@@ -20,6 +20,8 @@ const modeName = (m: string | null) => MODES.find(([id]) => id === m)?.[1] ?? 'a
 export default function Friends({ me, social, onJoin, onChallenge, onRejoin, onSeasons }: Props) {
   const [q, setQ] = useState('')
   const [found, setFound] = useState<Person[]>([])
+  const [searching, setSearching] = useState(false)
+  const [searchError, setSearchError] = useState('')
   const [code, setCode] = useState('')
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [challenging, setChallenging] = useState<string | null>(null)
@@ -28,7 +30,9 @@ export default function Friends({ me, social, onJoin, onChallenge, onRejoin, onS
   const { friends, incoming, outgoing, invites } = social
 
   useEffect(() => {
-    const id = setTimeout(() => searchUsers(q).then(setFound), 300) // debounce typing
+    if (q.trim().length < 3) { setFound([]); return }
+    setSearching(true); setSearchError('')
+    const id = setTimeout(() => searchUsers(q).then(setFound, (e) => { setFound([]); setSearchError((e as Error).message) }).finally(() => setSearching(false)), 300) // debounce typing
     return () => clearTimeout(id)
   }, [q, me.id])
 
@@ -116,7 +120,9 @@ export default function Friends({ me, social, onJoin, onChallenge, onRejoin, onS
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search usernames" style={{ paddingLeft: 36 }} aria-label="Search usernames" />
             </label>
             {q.trim().length > 0 && q.trim().length < 3 && <p className="small dim">Type at least 3 letters.</p>}
-            {q.trim().length >= 3 && found.length === 0 && <p className="small dim">Nobody with a username starting "{q.trim()}".</p>}
+            {q.trim().length >= 3 && searching && <p className="small dim" role="status">Searching…</p>}
+            {searchError && <p className="small" role="alert" style={{ color: 'var(--hot)' }}>{searchError}</p>}
+            {q.trim().length >= 3 && !searching && !searchError && found.length === 0 && <p className="small dim">Nobody with a username starting "{q.trim()}".</p>}
             {found.map((p) => {
               const r = relation(p.id)
               return (

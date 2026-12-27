@@ -1,4 +1,5 @@
-// Team of Winners: three English seasons per drafted club, each club in its own world.
+// Team of Winners: three English seasons. Every drafted club plays in the same league, and when two of them reach
+// the same final they meet in it, so only one can lift each trophy (simulateCareers).
 // Everything is deterministic from a seed so every device in an online game sees the same career.
 import type { Player, Pos } from '../data/players'
 import { FORMATIONS } from '../data/formations'
@@ -117,7 +118,22 @@ function cupRun(rounds: [string, (used: Set<string>) => [string, number], 'singl
   return ties
 }
 
-export function simulateSeason(club: Team, season: number, prev: SeasonResult | null, seed: number): SeasonResult {
+/** A double round robin. Returns the table, best first. */
+function playLeague(sides: [string, number][], rng: Rng): Row[] {
+  const rows: Row[] = sides.map(([name]) => ({ name, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 }))
+  for (let i = 0; i < sides.length; i++) for (let j = 0; j < sides.length; j++) {
+    if (i === j) continue
+    const [gi, gj] = quickMatch(sides[i][1], sides[j][1], rng, CAREER.homeEdge)
+    for (const [r, f, a] of [[rows[i], gi, gj], [rows[j], gj, gi]] as const) {
+      r.p++; r.gf += f; r.ga += a
+      if (f > a) { r.w++; r.pts += 3 } else if (f === a) { r.d++; r.pts++ } else r.l++
+    }
+  }
+  return [...rows].sort((a, b) => b.pts - a.pts || (b.gf - b.ga) - (a.gf - a.ga) || b.gf - a.gf)
+}
+
+// league: the shared table when several drafted clubs play the same season (rows named after each club)
+export function simulateSeason(club: Team, season: number, prev: SeasonResult | null, seed: number, league?: Row[]): SeasonResult {
   const rng = makeRng(seed)
   const you = strength(club)
   const wobble = () => (rng() + rng() + rng() - 1.5) * CAREER.formSpread * 2 + CAREER.oppOffset
@@ -128,18 +144,9 @@ export function simulateSeason(club: Team, season: number, prev: SeasonResult | 
   // draw from the strongest `top` sides not met yet in this cup
   const from = (pool: [string, number][], top: number) => (used: Set<string>) => pick(rng, ranked(pool).filter(([n]) => !used.has(n)).slice(0, top))
 
-  // ---- league: double round robin
-  const sides: [string, number][] = [[club.name, you], ...pl]
-  const rows: Row[] = sides.map(([name], i) => ({ name, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0, you: i === 0 || undefined }))
-  for (let i = 0; i < sides.length; i++) for (let j = 0; j < sides.length; j++) {
-    if (i === j) continue
-    const [gi, gj] = quickMatch(sides[i][1], sides[j][1], rng, CAREER.homeEdge)
-    for (const [r, f, a] of [[rows[i], gi, gj], [rows[j], gj, gi]] as const) {
-      r.p++; r.gf += f; r.ga += a
-      if (f > a) { r.w++; r.pts += 3 } else if (f === a) { r.d++; r.pts++ } else r.l++
-    }
-  }
-  const table = [...rows].sort((a, b) => b.pts - a.pts || (b.gf - b.ga) - (a.gf - a.ga) || b.gf - a.gf)
+  // ---- league: double round robin (or the shared table everyone played in)
+  const played = league ?? playLeague([[club.name, you], ...pl], rng)
+  const table = played.map((r) => ({ ...r, you: r.name === club.name || undefined }))
   const position = table.findIndex((r) => r.you) + 1
 
   const cups: SeasonResult['cups'] = {}
@@ -186,13 +193,53 @@ export function simulateSeason(club: Team, season: number, prev: SeasonResult | 
     } else cups.ucl = []
   }
 
-  const trophies: Trophy[] = []
-  if (position === 1) trophies.push('pl')
-  for (const [k, ties] of Object.entries(cups) as [Cup, Tie[]][]) {
-    const last = ties.at(-1)
-    if (last?.won && (last.round === 'Final' || k === 'shield' || k === 'super')) trophies.push(k)
-  }
+  const trophies = trophiesFor(position, cups)
   return { season, strength: Math.round(you * 10) / 10, table, position, cups, uclPhase, trophies, faWinner }
+}
+
+/** Each finished cup: who lifted it. */
+function decidingTie(cup: Cup, ties: Tie[] | undefined) {
+  const last = ties?.at(-1)
+  return last && (last.round === 'Final' || cup === 'shield' || cup === 'super') ? last : undefined
+}
+function trophiesFor(position: number, cups: SeasonResult['cups']) {
+  const out: Trophy[] = position === 1 ? ['pl'] : []
+  for (const [k, ties] of Object.entries(cups) as [Cup, Tie[]][]) if (decidingTie(k, ties)?.won) out.push(k)
+  return out
+}
+
+/** Every drafted club's three seasons, together: one shared league table each season, and when two clubs reach
+ *  the same final they play each other in it. lineup(season, i) is club i's team that season. */
+export function simulateCareers(lineup: (season: number, i: number) => Team, clubs: number, seed: number, upTo = CAREER.seasons): SeasonResult[][] {
+  const careers: SeasonResult[][] = Array.from({ length: clubs }, () => [])
+  for (let s = 1; s <= upTo; s++) {
+    const teams = Array.from({ length: clubs }, (_, i) => lineup(s, i))
+    const rng = makeRng(seed + s * 7919 + 13)
+    const wobble = () => (rng() + rng() + rng() - 1.5) * CAREER.formSpread * 2 + CAREER.oppOffset
+    // the drafted clubs take the places of the weakest Premier League sides, so it stays a 20-team league
+    const pl: [string, number][] = [...PREMIER_LEAGUE].sort((a, b) => b[1] - a[1]).slice(0, PREMIER_LEAGUE.length - (clubs - 1)).map(([n, o]) => [n, o + wobble()])
+    const league = playLeague([...teams.map((t): [string, number] => [t.name, strength(t)]), ...pl], rng)
+    const season = teams.map((t, i) => simulateSeason(t, s, careers[i].at(-1) ?? null, seed + i * 104_729 + s * 7919, league))
+    // two drafted clubs in the same final (or Shield / Super Cup) meet there
+    for (const cup of ['shield', 'super', 'fa', 'efl', 'ucl'] as Cup[]) {
+      const finalists = season.map((r, i) => [i, decidingTie(cup, r.cups[cup])] as const).filter(([, t]) => t)
+      if (finalists.length < 2) continue
+      const [a, b] = finalists
+      const m = simulateMatch(teams[a[0]], teams[b[0]], seed + s * 31 + cup.length)
+      const aWon = m.winner === 0
+      Object.assign(a[1]!, { opp: teams[b[0]].name, oppOvr: Math.round(strength(teams[b[0]])), score: m.score, pens: m.pens ?? undefined, won: aWon, seed: undefined })
+      Object.assign(b[1]!, { opp: teams[a[0]].name, oppOvr: Math.round(strength(teams[a[0]])), score: [m.score[1], m.score[0]], pens: m.pens ? [m.pens[1], m.pens[0]] : undefined, won: !aWon, seed: undefined })
+      const winner = teams[aWon ? a[0] : b[0]].name
+      for (const [, t] of finalists.slice(2)) Object.assign(t!, { opp: winner, won: false, seed: undefined }) // a third finalist lost to them
+    }
+    season.forEach((r, i) => {
+      r.trophies = trophiesFor(r.position, r.cups)
+      const fa = season.findIndex((x) => decidingTie('fa', x.cups.fa)?.won)
+      if (fa >= 0) r.faWinner = teams[fa].name
+      careers[i].push(r)
+    })
+  }
+  return careers
 }
 
 /** Seasons 1..upTo for one club. */

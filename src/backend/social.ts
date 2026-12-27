@@ -10,7 +10,8 @@ import { fail } from './errors'
 /** Players whose username starts with this (3 letters or more). The server limits it so nobody can list everyone. */
 export async function searchUsers(q: string): Promise<Person[]> {
   if (q.trim().length < 3) return []
-  const { data } = await supabase!.rpc('find_players', { p_query: q.trim() })
+  const { data, error } = await supabase!.rpc('find_players', { p_query: q.trim() })
+  fail(error)
   return (data ?? []) as Person[]
 }
 export async function sendFriendRequest(me: string, to: string) {
