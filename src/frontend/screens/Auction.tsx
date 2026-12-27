@@ -156,13 +156,14 @@ export default function Auction({ teams: start, order, kind, onDone }: Props) {
     sell(leader!, price)
   }
 
-  const afterSale = () => {
-    if (!sale || !lot) return
-    const w = sale.winner
-    const ts = teams.map((t, i) => (i === w ? { ...t, picks: t.picks.map((x, j) => (j === sale.slot ? lot : x)) } : t))
-    const bs = budgets.map((b, i) => (i === w ? Math.round((b - sale.price) * 10) / 10 : b))
-    openLot(ts, bs, nom)
-  }
+  // the sale applied to teams and budgets: shown on the board straight away, saved when the next lot opens
+  const sold = phase === 'sold' && sale && lot ? {
+    ts: teams.map((t, i) => (i === sale.winner ? { ...t, picks: t.picks.map((x, j) => (j === sale.slot ? lot : x)) } : t)),
+    bs: budgets.map((b, i) => (i === sale.winner ? Math.round((b - sale.price) * 10) / 10 : b)),
+  } : null
+  const afterSale = () => { if (sold) openLot(sold.ts, sold.bs, nom) }
+  const boardTeams = sold?.ts ?? teams
+  const boardBudgets = sold?.bs ?? budgets
 
   // whose status to show on each row of the board
   const status = (i: number): [string, string] | null => {
@@ -184,11 +185,11 @@ export default function Auction({ teams: start, order, kind, onDone }: Props) {
         return (
           <div key={i} className={`ab-row ${st?.[1] === 'turn' ? 'turn' : ''} ${st?.[1] === 'lead' ? 'leading' : ''}`}>
             <span className="ab-name">{teams[i].name} {st && <span className={`ab-chip ${st[1]}`}>{st[1] === 'lead' && <Crown weight="fill" />}{st[0]}</span>}</span>
-            <span className="num ab-money">{money(budgets[i])}{openSlots(teams[i]).length > 0 && <span className="dim small"> · max {money(cap(teams, budgets, i))}</span>}</span>
-            <div className="ab-bar"><motion.span animate={{ width: `${(budgets[i] / budgetFor(size)) * 100}%` }} /></div>
+            <span className="num ab-money">{money(boardBudgets[i])}{openSlots(boardTeams[i]).length > 0 && <span className="dim small"> · max {money(cap(boardTeams, boardBudgets, i))}</span>}</span>
+            <div className="ab-bar"><motion.span animate={{ width: `${(boardBudgets[i] / budgetFor(size)) * 100}%` }} /></div>
             <div className="ab-slots">
-              {slotsOf(teams[i]).map((s, j) => (
-                <span key={j} className={teams[i].picks[j] ? 'on' : ''} title={teams[i].picks[j]?.name ?? `${s.pos}: empty`}>{teams[i].picks[j]?.ovr ?? s.pos}</span>
+              {slotsOf(boardTeams[i]).map((s, j) => (
+                <span key={j} className={boardTeams[i].picks[j] ? 'on' : ''} title={boardTeams[i].picks[j]?.name ?? `${s.pos}: empty`}>{boardTeams[i].picks[j]?.ovr ?? s.pos}</span>
               ))}
             </div>
           </div>
@@ -230,7 +231,7 @@ export default function Auction({ teams: start, order, kind, onDone }: Props) {
       <div className="split">
         <Turn seat={nom}>
           <div className="stack">
-            <span className="dim">Player {lots + 1}</span>
+            <span className="dim">Lot {lots + 1}</span>
             <h2 className="to-act">{teams[nom].name}, put a player up for auction</h2>
             <p className="dim" style={{ maxWidth: '58ch' }}>
               Pick one. You open the bidding at <b className="accent">{money(AUCTION.minBid)}</b>, then everyone else gets a turn to raise or pass.

@@ -5,7 +5,7 @@ import { PLAYERS, type Player } from '../game/data/players'
 import { drafterAt, fillBench, newTeam, roundOf, slotsOf, type Team } from '../game/engine/draft'
 import { record } from '../game/engine/progress'
 import { track } from '../backend/track'
-import { levelOf } from '../game/engine/progress'
+import { emptyProgress, levelOf, saveProgress } from '../game/engine/progress'
 import DailyChip from './components/DailyChip'
 import AccountMenu, { HelpButton } from './components/AccountMenu'
 import Coach from './components/Coach'
@@ -105,6 +105,9 @@ type Props = {
   onRecordResult?: (winnerSeat: number) => void
   onSignOut?: () => void
 }
+
+// A name on this device logging out: its XP, level and Daily go too, so the next person starts fresh.
+const forgetGuest = () => { try { localStorage.removeItem('fw-daily') } catch { /* nothing stored */ } saveProgress(emptyProgress()) }
 
 export default function App({ account, invites, onFriends, onLeagues, onOwner, onPlayOnline, onLeaveOnline, onRecordResult, onSignOut }: Props) {
   const online = !!onLeaveOnline
@@ -429,9 +432,10 @@ export default function App({ account, invites, onFriends, onLeagues, onOwner, o
             onOwner={online ? undefined : onOwner}
             onFriends={online ? undefined : onFriends}
             onTour={() => setTouring(true)}
+            onLogin={me || online ? undefined : () => { openLoginOn('create'); setScreen('login') }}
             // not mid online game: discard() would clear the shared game, not just this device's copy
             // an account's game and progress are put away for next time (persist.ts switchSlot); a name on this device is just forgotten
-            onSignOut={online ? undefined : () => { if (account) return onSignOut?.(); saveProfile(null); setProfile(null); discard('modes') }}
+            onSignOut={online ? undefined : () => { if (account) return onSignOut?.(); forgetGuest(); saveProfile(null); setProfile(null); discard('modes') }}
           />
           {!me && screen === 'modes' && <>
             <button className="btn sm" onClick={() => { openLoginOn('login'); setScreen('login') }}><SignIn weight="bold" /> Log in</button>

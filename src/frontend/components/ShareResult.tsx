@@ -21,17 +21,18 @@ export default function ShareResult({ card, label = 'Share result' }: { card: Re
       const blob = await renderResultCard(card)
       setFile(new File([blob], 'result.png', { type: 'image/png' }))
       setUrl(URL.createObjectURL(blob))
-      record({ kind: 'share' })
-      track('share', { what: card.kicker })
     } catch (e) {
       setError((e as Error).message)
     } finally {
       setBusy(false)
     }
   }
+  // XP and the badge only once the card actually leaves: shared or saved.
+  const [given, setGiven] = useState(false)
+  const done = () => { if (given) return; setGiven(true); record({ kind: 'share' }); track('share', { what: card.kicker }) }
   const canShare = !!file && !!navigator.canShare?.({ files: [file] })
   const share = async () => {
-    try { await navigator.share({ files: [file!], text: cardText(card) }) } catch { /* closed the share sheet */ }
+    try { await navigator.share({ files: [file!], text: cardText(card) }); done() } catch { /* closed the share sheet */ }
   }
   const close = () => { setUrl(null); setFile(null) }
   useEffect(() => {
@@ -54,7 +55,7 @@ export default function ShareResult({ card, label = 'Share result' }: { card: Re
               <img src={url} alt={cardText(card)} />
               <div className="row" style={{ gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
                 {canShare && <button className="btn primary" onClick={share}><ShareNetwork weight="bold" /> Share</button>}
-                <a className={`btn ${canShare ? '' : 'primary'}`} href={url} download="result.png"><DownloadSimple weight="bold" /> Save image</a>
+                <a className={`btn ${canShare ? '' : 'primary'}`} href={url} download="result.png" onClick={done}><DownloadSimple weight="bold" /> Save image</a>
                 <button className="btn ghost" onClick={close} aria-label="Close"><X weight="bold" /></button>
               </div>
             </motion.div>

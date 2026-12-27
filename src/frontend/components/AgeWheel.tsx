@@ -89,7 +89,8 @@ export default function AgeWheel({ value, onChange, min = new Date().getFullYear
     wheelIdle.current = window.setTimeout(() => settle(pos.get()), 110)
   }
   const key = (e: KeyboardEvent) => {
-    const i = Math.round(pos.get())
+    // count from the year already chosen, not where the drum is mid-spring, so quick presses all count
+    const i = current.current - min
     const to = { ArrowUp: i + 1, ArrowDown: i - 1, PageUp: i + 10, PageDown: i - 10, Home: 0, End: years.length - 1 }[e.key]
     if (to === undefined) return
     e.preventDefault()

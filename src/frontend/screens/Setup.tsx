@@ -77,13 +77,13 @@ export default function Setup({ onStart, me, onOnline, cpuAllowed = false, caree
           {dupes && <p className="small" style={{ color: 'var(--hot)' }}>Each player needs a different name.</p>}
           {cpuAllowed && <p className="small dim">On your own? Switch a seat to <b>CPU</b> and the computer drafts against you.</p>}
           {!cpuAllowed && <p className="small dim">This mode is pass-and-play: everyone takes turns on this device (or play online, each on your own phone). Only All-Time XI has a computer opponent so far.</p>}
+          <div className="row setup-go">
+            {onOnline && <button className="btn glass lg" onClick={onOnline}><WifiHigh weight="bold" /> Play online with friends</button>}
+            <button className="btn primary lg" disabled={dupes || humans === 0} onClick={() => onStart(used, used.map((_, i) => isCpu(i)))}>
+              Spin for pick order <ArrowRight weight="bold" />
+            </button>
+          </div>
         </div>
-      </div>
-      <div className="row" style={{ justifyContent: 'flex-end', marginTop: 20 }}>
-        {onOnline && <button className="btn glass lg" onClick={onOnline}><WifiHigh weight="bold" /> Play online with friends</button>}
-        <button className="btn primary lg" disabled={dupes || humans === 0} onClick={() => onStart(used, used.map((_, i) => isCpu(i)))}>
-          Spin for pick order <ArrowRight weight="bold" />
-        </button>
       </div>
     </div>
   )

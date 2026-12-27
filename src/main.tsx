@@ -24,11 +24,12 @@ else createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <PrefsMotion>
       <Atmosphere />
+      {/* first in the page so keyboard users reach the cookie question before anything else */}
+      <CookieBanner />
       <Root />
       <QuickSettings />
       <Feedback />
       <ProgressToasts />
-      <CookieBanner />
     </PrefsMotion>
   </StrictMode>,
 )

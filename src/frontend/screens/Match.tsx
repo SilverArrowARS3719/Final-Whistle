@@ -68,7 +68,10 @@ export function matchCard(result: MatchResult, kicker: string): ResultCard {
 
 export default function Match({ result, teams, seats, kicker, onFinish }: { result: MatchResult; teams: [Team, Team]; seats: [number, number]; kicker: string; onFinish: () => void }) {
   const last = result.labels.length - 1
-  const [step, setStep] = useState(0)
+  // the minute survives a refresh (this tab only), so reloading doesn't restart the match
+  const saveKey = `fw-match-step:${result.names.join('|')}:${result.score.join('-')}:${result.events.length}`
+  const [step, setStep] = useState(() => { try { return Math.min(last, Number(sessionStorage.getItem(saveKey)) || 0) } catch { return 0 } })
+  useEffect(() => { try { sessionStorage.setItem(saveKey, String(step)) } catch { /* private mode: restarts on refresh */ } }, [saveKey, step])
   const [tab, setTab] = useState<(typeof TABS)[number]>('Stats')
   const [flash, setFlash] = useState<MatchEvent | null>(null)
 
@@ -159,6 +162,12 @@ export default function Match({ result, teams, seats, kicker, onFinish }: { resu
         </div>
         <div className="poss-bar" aria-hidden><motion.span animate={{ width: `${st.poss[0]}%` }} transition={{ duration: 0.4 }} /></div>
       </div>
+
+      {!done && (
+        <div className="row match-skip">
+          <button className="btn ghost sm" onClick={() => setStep(last)}><FastForward /> Skip to full time</button>
+        </div>
+      )}
 
       <MatchTV result={result} step={step} score={[st.a.goals, st.b.goals]} stepMs={stepMs[step]} />
 
@@ -295,11 +304,6 @@ export default function Match({ result, teams, seats, kicker, onFinish }: { resu
         </div>
       </div>
 
-      {!done && (
-        <div className="row">
-          <button className="btn ghost" onClick={() => setStep(last)}><FastForward /> Skip to full time</button>
-        </div>
-      )}
     </div>
   )
 }

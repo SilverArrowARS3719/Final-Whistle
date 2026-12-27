@@ -9,7 +9,7 @@ export type ResultCard = {
   star?: string // "Player of the match: Xavi 8.9"
 }
 
-const W = 1080, H = 1350, PAD = 84
+const W = 1080, PAD = 84
 
 function fit(g: CanvasRenderingContext2D, text: string, max: number) {
   if (g.measureText(text).width <= max) return text
@@ -26,6 +26,11 @@ export async function renderResultCard(card: ResultCard): Promise<Blob> {
   const dim = v('--dim') || '#a1ada4', accent = v('--accent') || '#d2ef5b', accentInk = v('--accent-ink') || '#131a05'
   const display = '"Big Shoulders Display Variable", "Arial Narrow", sans-serif'
   const body = '"Onest Variable", system-ui, sans-serif'
+
+  // as tall as the content needs (square at least), so there's no empty band in the middle
+  const listRows = Math.max(0, ...(card.lists?.slice(0, 2) ?? []).map((l) => Math.min(l.items.length, 7)))
+  const contentEnd = 300 + card.rows.length * 170 + (card.note ? 60 : 0) + 30 + (listRows ? 50 + listRows * 48 : 0)
+  const H = Math.min(1350, Math.max(1080, contentEnd + 70 + (card.star ? 120 : 0) + PAD + 34))
 
   const c = document.createElement('canvas')
   c.width = W

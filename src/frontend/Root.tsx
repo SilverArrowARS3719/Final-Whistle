@@ -242,7 +242,7 @@ function NeedAccount({ what, onLogin }: { what: 'leagues' | 'friends'; onLogin: 
           ? 'A league is your group of mates. Send the code and anyone can join. Play as many games as you like: each season lasts a year, and whoever wins the most is champion.'
           : 'Find other players by username, add them as friends, and challenge them to any mode.'}
       </p>
-      <p className="dim small">{onlineReady ? 'You need an account for this. New here? Create one in a few seconds. Already have one, maybe on another device? Log in.' : 'Online play is being set up. Once it is on, create an account or log in with Google, Microsoft or email.'}</p>
+      <p className="dim small">{onlineReady ? 'You need an account for this. New here? Create one in a few seconds. Already have one, maybe on another device? Log in.' : 'Online play is being set up. Once it is on, create an account or log in with your email.'}</p>
       <div className="row">
         <button className="btn primary lg" onClick={() => onLogin('create')}>Create account</button>
         <button className="btn lg" onClick={() => onLogin('login')}>Log in</button>

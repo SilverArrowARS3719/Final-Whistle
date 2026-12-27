@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { CaretDown, ChatCircleText, ClockCounterClockwise, Compass, Crown, GearSix, List, Question, SignOut, Trophy, UserCircle, UsersThree } from '@phosphor-icons/react'
+import { CaretDown, ChatCircleText, ClockCounterClockwise, Compass, Crown, GearSix, List, Question, SignIn, SignOut, Trophy, UserCircle, UsersThree } from '@phosphor-icons/react'
 import { openSettings } from './QuickSettings'
 import { openFeedback } from './Feedback'
 import { openHelp } from './Coach'
@@ -16,6 +16,7 @@ type Props = {
   onLeagues?: () => void
   onFriends?: () => void
   onOwner?: () => void // owner accounts only
+  onLogin?: () => void // guests: on small phones the header has no room for Log in / Create account
   onTour: () => void
   onSignOut?: () => void
   /** in a game: just the avatar, the crumbs need the room */
@@ -26,7 +27,7 @@ type Props = {
  * The account chip in the top bar. Hover (or tap) and it drops a menu: profile, leagues, friends,
  * settings, then help. Keeps the bar to three things instead of six.
  */
-export default function AccountMenu({ me, handle, level, invites, onProfile, onLeagues, onFriends, onOwner, onTour, onSignOut, compact }: Props) {
+export default function AccountMenu({ me, handle, level, invites, onProfile, onLeagues, onFriends, onOwner, onLogin, onTour, onSignOut, compact }: Props) {
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
   const closing = useRef<number>(0)
@@ -92,6 +93,7 @@ export default function AccountMenu({ me, handle, level, invites, onProfile, onL
                 </span>
               </button>
             )}
+            {!me && onLogin && <div className="acct-group">{item(<SignIn weight="bold" />, 'Log in or create account', onLogin)}</div>}
             <div className="acct-group">
               {me && item(<UserCircle weight="bold" />, 'Profile', onProfile, 'Stats')}
               {onLeagues && item(<Trophy weight="bold" />, 'Leagues', onLeagues)}

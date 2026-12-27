@@ -78,7 +78,7 @@ export const TIPS: Record<string, Tip> = {
     'Three seasons with the squad you built. Win trophies to finish on top.',
   ] },
   daily: { title: 'The Daily', pose: 'think', points: [
-    'One puzzle, the same for everyone today, and a different game each day. Every game scores out of 9.',
+    'One puzzle a day, and a different game each day. Logged in, everyone gets the same one. Every game scores out of 9.',
     'Come back tomorrow to keep your streak alive.',
   ] },
   profile: { title: 'Your profile', pose: 'cheer', points: [
@@ -120,6 +120,8 @@ export default function Coach({ screen, paused, onTour }: Props) {
   useEffect(() => {
     setOpen(false)
     if (!tip || paused || cookieAsk || !getPrefs().tips || seen().includes(screen)) return
+    // on a phone the home tip would sit on the Play buttons before the player has even started; "?" still opens it
+    if (screen === 'modes' && matchMedia('(max-width: 720px)').matches) return
     const t = setTimeout(() => setOpen(true), 900) // let the screen land first
     return () => clearTimeout(t)
   }, [screen, paused, tip, cookieAsk])

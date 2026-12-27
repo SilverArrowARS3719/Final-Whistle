@@ -4,6 +4,21 @@ export type Release = { version: string; date: string; title: string; changes: s
 
 export const RELEASES: Release[] = [
   {
+    version: '2.5', date: '2026-12-27', title: 'Second review fixes',
+    changes: [
+      'Accounts, cloud saves, friends, leagues and online play work on the published site again',
+      'Refreshing during a match keeps the minute instead of starting again',
+      'Auction: the winner\'s money drops as soon as a player is sold; choosing a player says "Lot 1" too',
+      '"Skip to full time" sits under the scoreboard',
+      'On phones Kicko\'s first tip no longer covers Play, and the menu has Log in / Create account',
+      '"Spin for pick order" sits beside the player names, so it fits on a laptop screen',
+      'Sharing gives XP once you share or save the image; the card is shorter, with no empty middle',
+      'Logging out of a name on this device clears its XP and level',
+      'The player list says "Rating" and "in this position"; birth year counts every arrow press',
+      'Bigger home-page mode buttons, the cookie question first for keyboard users, and a proper "page not found" page',
+    ],
+  },
+  {
     version: '2.4', date: '2026-12-24', title: 'Review fixes',
     changes: [
       'Team of Winners: every club plays in the same league, and rival clubs meet in finals, so only one can lift each trophy',

@@ -41,9 +41,6 @@ function Privacy() {
         </table>
         <p>We do not collect your location, contacts, photos, device identifiers, or anything from other apps.</p>
       </Section>
-      <Section title="Logging in with Google or Microsoft">
-        <p>If you choose one of these, that company confirms who you are and shares your email address with us. Their own privacy policy covers what they do.</p>
-      </Section>
       <Section title="Who else sees it">
         <p>Only the services that run the game: <b>Supabase</b> stores accounts and online games. Your username, league tables and Daily scores are visible to other players you play with. The people who run the game can see account details (username, email, when you joined and last logged in) and any feedback you send, so they can help you and fix problems. They may reply with a message inside the game. Nobody else gets your data, and we never sell it.</p>
       </Section>

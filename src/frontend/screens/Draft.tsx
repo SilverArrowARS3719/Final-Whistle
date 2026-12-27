@@ -107,7 +107,7 @@ export default function Draft({ teams, order, pickNo, teamIndex, slot, taken, on
               {[90, 85, 80].map((x) => <option key={x} value={x}>{x}+</option>)}
             </select>
           </div>
-          <div className="list-head"><span>OVR · at {slotPos} · player</span><span>{list.length} shown</span></div>
+          <div className="list-head"><span>Rating · in this position ({slotPos}) · player</span><span>{list.length} shown</span></div>
           <div className="plist">
             {list.length === 0 && <div className="empty">No players match. Try clearing the position or nation filter.</div>}
             {list.slice(0, shown).map(({ p, adj }, i) => {
